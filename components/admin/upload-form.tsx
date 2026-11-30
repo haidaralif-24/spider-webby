@@ -1,236 +1,161 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { requestUploadSignature, saveMedia } from "@/app/admin/media/actions";
+import { useRef, useState } from "react";
+import type { MediaItem } from "@/components/admin/media-picker";
 import { MediaImage } from "@/components/media-image";
+import { recordUploadedMedia, uploadMediaFile } from "@/lib/admin-media-upload";
 import id from "@/messages/id.json";
 
-/**
- * The admin upload form.
- *
- * The file does not pass through this app. A phone photo is 3–8MB, past Vercel's
- * serverless request-body limit, so the browser POSTs it straight to Cloudinary
- * with a signature the server produced (AGENTS.md §4.4). Nothing here is trusted:
- * the server signed every upload parameter, and `saveMedia` re-checks that the
- * `public_id` came from our own folder.
- *
- * A client component because a file input and a multi-step upload are genuinely
- * interactive. `/admin` is allowed to be dynamic (§4.5).
- */
-
-type Uploaded = {
-  publicId: string;
-  width: number;
-  height: number;
+type QueueItem = {
+  key: string;
+  file: File;
   alt: string;
+  status: "waiting" | "uploading" | "failed" | "done";
+  error?: string;
+  asset?: Awaited<ReturnType<typeof uploadMediaFile>>;
+  media?: MediaItem;
 };
 
-/** The three crop presets from AGENTS.md §4.6, at display size for the preview. */
-const SLOT_PREVIEWS = [
-  {
-    slot: "hero",
-    label: id.admin.slotHero,
-    size: "h-[135px] w-[240px]",
-    hint: "240px",
-  },
-  {
-    slot: "step",
-    label: id.admin.slotStep,
-    size: "h-[150px] w-[200px]",
-    hint: "200px",
-  },
-  {
-    slot: "thumb",
-    label: id.admin.slotThumb,
-    size: "h-[140px] w-[140px]",
-    hint: "140px",
-  },
-] as const;
+const copy = id.admin.batchMedia;
+const buttonClass = "min-h-touch rounded-xl border border-deep-charcoal px-3 py-2 text-sm font-bold disabled:opacity-50";
+const inputClass = "min-h-touch w-full min-w-0 rounded-xl border border-deep-charcoal bg-cloud-white px-3 py-2";
 
-export function UploadForm() {
+export function UploadForm({ onUploaded }: { onUploaded?: (items: readonly MediaItem[]) => void } = {}) {
   const router = useRouter();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [alt, setAlt] = useState("");
+  const [items, setItems] = useState<QueueItem[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [uploaded, setUploaded] = useState<Uploaded | null>(null);
+  const running = useRef(false);
 
-  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
-    setFile(event.target.files?.[0] ?? null);
-    setError(null);
-  };
+  function update(key: string, patch: Partial<QueueItem>) {
+    setItems((current) => current.map((item) => item.key === key ? { ...item, ...patch } : item));
+  }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    /* Checked here for the fast, inline message, and again in `saveMedia` —
-     * the client is never the boundary. */
-    if (!file) {
-      setError(id.admin.uploadNoFile);
-      return;
-    }
-    if (!alt.trim()) {
-      setError(id.admin.uploadAltMissing);
-      return;
-    }
-
+  async function uploadBatch(selected: readonly QueueItem[]) {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
-    setError(null);
-
+    const completed: MediaItem[] = [];
     try {
-      const signed = await requestUploadSignature();
-
-      const body = new FormData();
-      body.append("file", file);
-      body.append("api_key", signed.apiKey);
-      for (const [key, value] of Object.entries(signed.fields)) {
-        body.append(key, value);
+      // Upload one file at a time so a large batch cannot swamp a phone connection.
+      for (const item of selected) {
+        if (!item.alt.trim()) {
+          update(item.key, { error: id.admin.uploadAltMissing });
+          continue;
+        }
+        update(item.key, { status: "uploading", error: undefined });
+        try {
+          const asset = item.asset ?? await uploadMediaFile(item.file);
+          update(item.key, { asset });
+          const media = await recordUploadedMedia(asset, item.alt);
+          update(item.key, { media, status: "done" });
+          completed.push(media);
+        } catch {
+          update(item.key, { status: "failed", error: id.admin.uploadFailed });
+        }
       }
-
-      const response = await fetch(signed.endpoint, { method: "POST", body });
-      if (!response.ok) throw new Error(`upload failed: ${response.status}`);
-
-      const result = (await response.json()) as {
-        public_id: string;
-        width: number;
-        height: number;
-        format: string;
-        bytes: number;
-      };
-
-      const saved = await saveMedia({
-        publicId: result.public_id,
-        alt: alt.trim(),
-        width: result.width,
-        height: result.height,
-        format: result.format,
-        bytes: result.bytes,
-      });
-
-      if (saved.error) {
-        setError(saved.error);
-        return;
+      if (completed.length > 0) {
+        if (onUploaded) onUploaded(completed);
+        else router.refresh();
       }
-
-      setUploaded({
-        publicId: result.public_id,
-        width: result.width,
-        height: result.height,
-        alt: alt.trim(),
-      });
-      setFile(null);
-      setAlt("");
-      if (fileRef.current) fileRef.current.value = "";
-      router.refresh();
-    } catch {
-      setError(id.admin.uploadFailed);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
 
+  const waiting = items.filter((item) => item.status === "waiting");
   return (
-    <section className="rounded-3xl border-[3px] border-deep-charcoal bg-lab-mist p-5 sm:p-6">
-      <h2 className="font-display text-xl font-extrabold text-deep-charcoal">
-        {id.admin.uploadHeading}
-      </h2>
-
-      <form onSubmit={onSubmit} className="mt-5 flex flex-col gap-5">
-        <div className="flex flex-col gap-2">
-          <label
-            htmlFor="file"
-            className="text-sm font-bold text-deep-charcoal"
-          >
-            {id.admin.uploadPick}
-          </label>
-          <input
-            ref={fileRef}
-            id="file"
-            name="file"
-            type="file"
-            accept="image/*"
-            onChange={onPick}
-            className="min-h-touch w-full cursor-pointer rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white px-4 py-3 text-sm text-deep-charcoal file:mr-3 file:rounded-lg file:border-0 file:bg-deep-charcoal file:px-3 file:py-1.5 file:text-sm file:font-bold file:text-cloud-white"
-          />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <label htmlFor="alt" className="text-sm font-bold text-deep-charcoal">
-            {id.admin.uploadAlt}
-          </label>
-          {/* A hint up front rather than a red message after submit — AGENTS.md
-           * §4.6 asks validation to teach, not to punish. */}
-          <p className="text-sm text-deep-charcoal/70">
-            {id.admin.uploadAltHint}
-          </p>
-          <input
-            id="alt"
-            name="alt"
-            type="text"
-            value={alt}
-            maxLength={160}
-            onChange={(event) => setAlt(event.target.value)}
-            className="min-h-touch rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white px-4 py-3 text-base text-deep-charcoal outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-deep-charcoal"
-          />
-          <p className="self-end text-sm text-deep-charcoal/60">
-            {alt.length}/160
-          </p>
-        </div>
-
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-2xl border-[3px] border-deep-charcoal bg-energy-orange px-4 py-3 text-base font-bold text-deep-charcoal"
-          >
-            {error}
-          </p>
-        ) : null}
-
-        <button
-          type="submit"
+    <section className="min-w-0 space-y-4 rounded-2xl border border-web-gray bg-cloud-white p-4 text-deep-charcoal sm:p-5">
+      <h2 className="text-lg font-bold">{id.admin.uploadHeading}</h2>
+      <label className="block space-y-2 font-semibold">
+        <span>{copy.pick}</span>
+        <input
+          type="file"
+          accept="image/*"
+          multiple
           disabled={busy}
-          className="btn-playful inline-flex min-h-touch w-fit items-center justify-center rounded-2xl border-[3px] border-deep-charcoal bg-science-green px-6 py-3 text-lg font-bold text-deep-charcoal disabled:opacity-70"
-        >
-          {busy ? id.admin.uploadBusy : id.admin.uploadStart}
-        </button>
-      </form>
-
-      {/* The crop preview. This is what AGENTS.md §4.6's "crop preset per slot"
-       * actually needs: the author has to see how one upload will be cut for a
-       * hero, a step and a thumbnail, because those are three different pictures
-       * made from one file. */}
-      {uploaded ? (
-        <div className="mt-7 border-t-[3px] border-dashed border-deep-charcoal/30 pt-5">
-          <p
-            role="status"
-            className="text-base font-bold text-deep-charcoal"
-          >
-            {id.admin.uploadDone}
-          </p>
-          <h3 className="mt-4 text-sm font-bold text-deep-charcoal">
-            {id.admin.slotHeading}
-          </h3>
-          <ul className="mt-3 flex flex-wrap items-start gap-5">
-            {SLOT_PREVIEWS.map((preview) => (
-              <li key={preview.slot} className="flex flex-col gap-2">
-                <MediaImage
-                  publicId={uploaded.publicId}
-                  alt={uploaded.alt}
-                  width={uploaded.width}
-                  height={uploaded.height}
-                  slot={preview.slot}
-                  sizes={preview.hint}
-                  className={`rounded-xl border-[3px] border-deep-charcoal object-cover ${preview.size}`}
-                />
-                <span className="text-sm text-deep-charcoal/75">
-                  {preview.label}
-                </span>
-              </li>
-            ))}
+          className={inputClass}
+          onChange={(event) => {
+            const additions = Array.from(event.currentTarget.files ?? [], (file): QueueItem => ({
+              key: crypto.randomUUID(), file, alt: "", status: "waiting",
+            }));
+            setItems((current) => [...current, ...additions]);
+            event.currentTarget.value = "";
+          }}
+        />
+      </label>
+      {items.length > 0 ? (
+        <>
+          <p className="text-sm">{id.admin.uploadAltHint}</p>
+          <ul className="divide-y divide-web-gray/50">
+            {items.map((item) => {
+              const media = item.media;
+              return (
+                <li key={item.key} className="grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-start">
+                  <span className="break-all text-sm font-semibold">{item.file.name}</span>
+                  {media ? (
+                    <details className="min-w-0">
+                      <summary className="flex min-h-touch cursor-pointer items-center text-sm font-semibold">
+                        {id.admin.slotHeading}
+                      </summary>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(["hero", "step", "thumb", "concept"] as const).map((slot) => (
+                          <figure key={slot} className="min-w-0">
+                            <MediaImage
+                              publicId={media.public_id}
+                              alt={media.alt}
+                              width={media.width}
+                              height={media.height}
+                              slot={slot}
+                              sizes="120px"
+                              className={`w-full rounded-lg ${slot === "concept" ? "h-auto" : "aspect-square object-contain"}`}
+                            />
+                            <figcaption className="text-xs">{copy.slots[slot]}</figcaption>
+                          </figure>
+                        ))}
+                      </div>
+                    </details>
+                  ) : (
+                    <div className="min-w-0 space-y-1">
+                      <label className="block text-sm font-semibold">
+                        <span>{id.admin.uploadAlt}</span>
+                        <input
+                          className={inputClass}
+                          value={item.alt}
+                          maxLength={160}
+                          disabled={busy}
+                          aria-invalid={!!item.error && !item.alt.trim()}
+                          onChange={(event) => update(item.key, { alt: event.target.value, error: undefined })}
+                        />
+                      </label>
+                      {item.error ? <p role="alert" className="text-sm font-semibold">{item.error}</p> : null}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span role="status" className="text-sm">{copy.status[item.status]}</span>
+                    {item.status === "failed" ? (
+                      <button type="button" className={buttonClass} disabled={busy} onClick={() => void uploadBatch([item])}>{copy.retry}</button>
+                    ) : null}
+                    {item.status !== "done" ? (
+                      <button
+                        type="button" className={buttonClass} disabled={busy}
+                        onClick={() => setItems((current) => current.filter((entry) => entry.key !== item.key))}
+                      >
+                        {id.admin.remove}
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
-        </div>
+          {waiting.length > 0 ? (
+            <button type="button" disabled={busy} className={`${buttonClass} bg-science-green`} onClick={() => void uploadBatch(waiting)}>
+              {busy ? id.admin.uploadBusy : copy.upload}
+            </button>
+          ) : null}
+        </>
       ) : null}
     </section>
   );

@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { saveExperiment, type SaveResult } from "@/app/admin/eksperimen/actions";
+import { BatchMediaAssignment } from "@/components/admin/batch-media-assignment";
+import { BatchEntry } from "@/components/admin/batch-entry";
+import { batchLimits, type BatchRows, type BatchSection } from "@/lib/admin-batch";
 import { MediaPicker, type MediaItem } from "@/components/admin/media-picker";
 import { ExperimentBody } from "@/components/experiment-body";
 import { createExperimentSaveQueue } from "@/lib/experiment-save-queue";
@@ -76,6 +79,7 @@ const emptyStep = (): StepValue => ({
   media_id: null,
 });
 
+const emptyHazard = (): HazardValue => ({ key: newKey(), hazard: "", prevention: "", response: "" });
 const emptyMaterial = (): MaterialValue => ({ key: newKey(), label: "" });
 const emptyConcept = (): ConceptValue => ({
   key: newKey(),
@@ -97,7 +101,7 @@ const inputClass =
   "min-h-touch w-full rounded-xl border-[3px] border-deep-charcoal bg-cloud-white px-3 py-2 text-base text-deep-charcoal outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-deep-charcoal";
 
 const smallButtonClass =
-  "inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg border-[3px] border-deep-charcoal bg-cloud-white text-sm font-bold text-deep-charcoal disabled:opacity-40";
+  "inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg border border-deep-charcoal bg-cloud-white text-sm font-bold text-deep-charcoal disabled:opacity-40";
 
 function GripIcon() {
   return (
@@ -112,6 +116,16 @@ function GripIcon() {
   );
 }
 
+function RowMedia({ label, children }: { label: string; children: ReactNode }) {
+  const [opened, setOpened] = useState(false);
+  return (
+    <details onToggle={(event) => { if (event.currentTarget.open) setOpened(true); }}>
+      <summary className="min-h-touch cursor-pointer py-3 text-sm font-semibold">{label}</summary>
+      {opened ? children : null}
+    </details>
+  );
+}
+
 type RowFrameProps = {
   index: number;
   count: number;
@@ -121,6 +135,8 @@ type RowFrameProps = {
   onDragStart: () => void;
   onDrop: () => void;
   children: ReactNode;
+  selected: boolean;
+  onSelect: (checked: boolean) => void;
 };
 
 function RowFrame({
@@ -132,14 +148,19 @@ function RowFrame({
   onDragStart,
   onDrop,
   children,
+  selected,
+  onSelect,
 }: RowFrameProps) {
   return (
     <li
       onDragOver={(event) => event.preventDefault()}
       onDrop={onDrop}
-      className="rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white p-4"
+      className="min-w-0 rounded-lg border border-web-gray bg-cloud-white p-3"
     >
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex min-h-touch min-w-touch items-center justify-center">
+          <input type="checkbox" className="size-5" checked={selected} aria-label={`${id.adminBatch.selectRow} ${heading} ${index + 1}`} onChange={(event) => onSelect(event.target.checked)} />
+        </label>
         <span
           draggable
           onDragStart={onDragStart}
@@ -188,7 +209,7 @@ function RowFrame({
 export function ExperimentForm({
   experimentId,
   initial,
-  mediaItems,
+  mediaItems: libraryItems,
   accountEmail,
 }: {
   /** Null when creating. The first save fills it in and rewrites the address bar. */
@@ -204,6 +225,16 @@ export function ExperimentForm({
   const [result, setResult] = useState<SaveResult | null>(null);
   const [preview, setPreview] = useState<"phone" | "desktop">("phone");
   const [dragFrom, setDragFrom] = useState<{ list: string; index: number } | null>(null);
+
+  const [uploadedMedia, setUploadedMedia] = useState<readonly MediaItem[]>([]);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [rowCounts, setRowCounts] = useState<Record<BatchSection, number>>({
+    hazards: 3, materials: 3, steps: 3, concepts: 3,
+  });
+  const [removedRows, setRemovedRows] = useState<Partial<Record<BatchSection, {
+    before: ExperimentFormValues;
+    after: ExperimentFormValues[BatchSection];
+  }>>>({});
 
   const valuesRef = useRef(initial);
   const savedValues = useRef(initial);
@@ -259,17 +290,20 @@ export function ExperimentForm({
     if (statusRef.current === "draft" && valuesRef.current !== savedValues.current) queue.current?.schedule();
   }, []);
 
-  const set = useCallback(<K extends keyof ExperimentFormValues>(
-    key: K,
-    value: ExperimentFormValues[K],
+  const updateValues = useCallback((
+    patch: Partial<ExperimentFormValues>,
     saveAfterChange = false,
   ) => {
-    const next = { ...valuesRef.current, [key]: value };
+    const next = { ...valuesRef.current, ...patch };
     valuesRef.current = next;
     setValues(next);
     setSaved(false);
     if (saveAfterChange) scheduleAutosave();
   }, [scheduleAutosave]);
+
+  function set<K extends keyof ExperimentFormValues>(key: K, value: ExperimentFormValues[K], saveAfterChange = false) {
+    updateValues({ [key]: value }, saveAfterChange);
+  }
 
   // Uploads can finish after the author edits another field or reorders a row.
   function setRowMedia(list: "steps" | "concepts", key: string, media_id: string | null) {
@@ -281,7 +315,115 @@ export function ExperimentForm({
     }
   }
 
-  const mediaById = new Map(mediaItems.map((item) => [item.id, item]));
+  const existingCounts = {
+    materials: values.materials.length,
+    steps: values.steps.filter((step) => step.title || step.body || step.flow_label || step.media_id).length,
+    concepts: values.concepts.length,
+    hazards: values.hazards.length,
+  };
+  // The new editor starts with one empty step. A paste fills that slot.
+  if (values.steps.length !== 1) existingCounts.steps = values.steps.length;
+
+  function applyBatch(rows: BatchRows, replace: boolean) {
+    const current = valuesRef.current;
+    const priorSteps = current.steps.length === 1 && !existingCounts.steps ? [] : current.steps;
+    updateValues({
+      materials: rows.materials.length ? [...(replace ? [] : current.materials), ...rows.materials.map((row) => ({ ...row, key: newKey() }))] : current.materials,
+      steps: rows.steps.length ? [...(replace ? [] : priorSteps), ...rows.steps.map((row) => ({ ...row, key: newKey(), media_id: null }))] : current.steps,
+      concepts: rows.concepts.length ? [...(replace ? [] : current.concepts), ...rows.concepts.map((row) => ({ ...row, key: newKey(), media_id: null }))] : current.concepts,
+      hazards: rows.hazards.length ? [...(replace ? [] : current.hazards), ...rows.hazards.map((row) => ({ ...row, key: newKey() }))] : current.hazards,
+    }, true);
+  }
+
+  function rowSelection(key: string) {
+    return {
+      selected: selected.has(key),
+      onSelect(checked: boolean) {
+        setSelected((previous) => {
+          const next = new Set(previous);
+          if (checked) next.add(key);
+          else next.delete(key);
+          return next;
+        });
+      },
+    };
+  }
+
+  function sectionTools(section: BatchSection) {
+    const rows = values[section];
+    const selectedCount = rows.filter((row) => selected.has(row.key)).length;
+    const remaining = Math.max(0, batchLimits[section] - rows.length);
+    const addCount = Math.min(rowCounts[section], remaining);
+    const createRows = <T,>(factory: () => T) => Array.from({ length: addCount }, factory);
+    const removed = removedRows[section];
+
+    return (
+      <>
+        <BatchEntry section={section} existing={existingCounts} onApply={applyBatch} />
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1 text-sm">
+            {id.adminBatch.emptyRows}
+            <input type="number" min={1} max={Math.max(1, remaining)} value={addCount || 1}
+              onChange={(event) => setRowCounts({ ...rowCounts, [section]: Math.max(1, Math.floor(Number(event.target.value))) })}
+              className="min-h-touch w-24 rounded border border-web-gray px-2" />
+          </label>
+          <button type="button" className={smallButtonClass + " px-3"} disabled={!remaining} onClick={() => {
+            const current = valuesRef.current;
+            switch (section) {
+              case "materials": set(section, [...current.materials, ...createRows(emptyMaterial)]); break;
+              case "steps": set(section, [...current.steps, ...createRows(emptyStep)]); break;
+              case "concepts": set(section, [...current.concepts, ...createRows(emptyConcept)]); break;
+              case "hazards": set(section, [...current.hazards, ...createRows(emptyHazard)]); break;
+            }
+          }}>{id.adminBatch.addRows}</button>
+          {selectedCount ? (
+            <button type="button" className={smallButtonClass + " px-3"} onClick={() => {
+              const before = valuesRef.current;
+              const remainingRows = before[section].filter((row) => !selected.has(row.key));
+              setRemovedRows({ ...removedRows, [section]: { before, after: remainingRows } });
+              updateValues({ [section]: remainingRows }, true);
+              setSelected((previous) => new Set([...previous].filter((key) => !rows.some((row) => row.key === key))));
+            }}>{id.adminBatch.removeSelected} ({selectedCount})</button>
+          ) : null}
+          {removed?.after === rows ? (
+            <button type="button" className={smallButtonClass + " px-3"} onClick={() => updateValues({ [section]: removed.before[section] }, true)}>{id.adminBatch.undo}</button>
+          ) : null}
+        </div>
+      </>
+    );
+  }
+
+  const mediaById = new Map([...libraryItems, ...uploadedMedia].map((item) => [item.id, item]));
+  const mediaItems = [...mediaById.values()];
+  const mediaSlots = [
+    { key: "hero", label: id.admin.fieldHero, mediaId: values.hero_media_id },
+    ...values.steps.map((step, index) => ({
+      key: `step:${step.key}`,
+      label: `${id.admin.stepTitle} ${index + 1}${step.title ? ` · ${step.title}` : ""}`,
+      mediaId: step.media_id,
+    })),
+    ...values.concepts.map((concept, index) => ({
+      key: `concept:${concept.key}`,
+      label: `${id.admin.conceptTitle} ${index + 1}${concept.title ? ` · ${concept.title}` : ""}`,
+      mediaId: concept.media_id,
+    })),
+  ];
+
+  function applyMedia(changes: Readonly<Record<string, string | null>>, uploaded: readonly MediaItem[]) {
+    const current = valuesRef.current;
+    setUploadedMedia((previous) => [...previous, ...uploaded]);
+    updateValues({
+      hero_media_id: "hero" in changes ? changes.hero : current.hero_media_id,
+      steps: current.steps.map((step) => {
+        const key = `step:${step.key}`;
+        return key in changes ? { ...step, media_id: changes[key] } : step;
+      }),
+      concepts: current.concepts.map((concept) => {
+        const key = `concept:${concept.key}`;
+        return key in changes ? { ...concept, media_id: changes[key] } : concept;
+      }),
+    }, true);
+  }
 
   const issues = result && !result.ok ? result.issues : [];
   const errorMessages = [...new Set(issues.map((issue) => issue.message))];
@@ -354,6 +496,9 @@ export function ExperimentForm({
           ) : null}
         </div>
       ) : null}
+
+      <BatchEntry existing={existingCounts} onApply={applyBatch} />
+      <BatchMediaAssignment items={mediaItems} slots={mediaSlots} onApply={applyMedia} />
 
       {/* ---- The experiment itself -------------------------------------- */}
       <section className="flex flex-col gap-5">
@@ -510,10 +655,12 @@ export function ExperimentForm({
       <section className="flex flex-col gap-4">
         <h2 className="font-display text-xl font-extrabold">{id.experiment.safetyHeading}</h2>
         <p className="text-sm">{id.admin.hazardHint}</p>
-        <ul className="flex flex-col gap-3">
+        {sectionTools("hazards")}
+        <ul className="grid gap-2 lg:grid-cols-2">
           {values.hazards.map((entry, index) => (
             <RowFrame
               key={entry.key}
+              {...rowSelection(entry.key)}
               index={index}
               count={values.hazards.length}
               heading={id.admin.hazardEntry}
@@ -560,7 +707,7 @@ export function ExperimentForm({
         <button
           type="button"
           disabled={values.hazards.length >= 20}
-          onClick={() => set("hazards", [...values.hazards, { key: newKey(), hazard: "", prevention: "", response: "" }], true)}
+          onClick={() => set("hazards", [...values.hazards, emptyHazard()])}
           className="btn-playful min-h-touch w-fit rounded-2xl border-[3px] border-deep-charcoal px-5 py-2 font-bold disabled:opacity-50"
         >
           + {id.admin.addHazard}
@@ -572,10 +719,12 @@ export function ExperimentForm({
         <h2 className="font-display text-xl font-extrabold text-deep-charcoal">
           {id.admin.sectionMaterials}
         </h2>
-        <ul className="flex flex-col gap-3">
+        {sectionTools("materials")}
+        <ul className="grid gap-2 sm:grid-cols-2">
           {values.materials.map((material, index) => (
             <RowFrame
               key={material.key}
+              {...rowSelection(material.key)}
               index={index}
               count={values.materials.length}
               heading={id.admin.materialLabel}
@@ -621,7 +770,8 @@ export function ExperimentForm({
         </ul>
         <button
           type="button"
-          onClick={() => set("materials", [...values.materials, emptyMaterial()], true)}
+          disabled={values.materials.length >= batchLimits.materials}
+          onClick={() => set("materials", [...values.materials, emptyMaterial()])}
           className="btn-playful inline-flex min-h-touch w-fit items-center rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white px-5 py-2 text-base font-bold text-deep-charcoal"
         >
           + {id.admin.addMaterial}
@@ -633,10 +783,12 @@ export function ExperimentForm({
         <h2 className="font-display text-xl font-extrabold text-deep-charcoal">
           {id.admin.sectionSteps}
         </h2>
-        <ul className="flex flex-col gap-3">
+        {sectionTools("steps")}
+        <ul className="grid gap-2 lg:grid-cols-2">
           {values.steps.map((step, index) => (
             <RowFrame
               key={step.key}
+              {...rowSelection(step.key)}
               index={index}
               count={values.steps.length}
               heading={id.admin.stepTitle}
@@ -726,19 +878,22 @@ export function ExperimentForm({
                 />
               </label>
 
-              <MediaPicker
-                label={id.admin.stepImage}
-                slot="step"
-                value={step.media_id}
-                items={mediaItems}
-                onChange={(next) => setRowMedia("steps", step.key, next)}
-              />
+              <RowMedia label={id.admin.stepImage}>
+                <MediaPicker
+                  label={id.admin.stepImage}
+                  slot="step"
+                  value={step.media_id}
+                  items={mediaItems}
+                  onChange={(next) => setRowMedia("steps", step.key, next)}
+                />
+              </RowMedia>
             </RowFrame>
           ))}
         </ul>
         <button
           type="button"
-          onClick={() => set("steps", [...values.steps, emptyStep()], true)}
+          disabled={values.steps.length >= batchLimits.steps}
+          onClick={() => set("steps", [...values.steps, emptyStep()])}
           className="btn-playful inline-flex min-h-touch w-fit items-center rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white px-5 py-2 text-base font-bold text-deep-charcoal"
         >
           + {id.admin.addStep}
@@ -750,10 +905,12 @@ export function ExperimentForm({
         <h2 className="font-display text-xl font-extrabold text-deep-charcoal">
           {id.admin.sectionConcepts}
         </h2>
-        <ul className="flex flex-col gap-3">
+        {sectionTools("concepts")}
+        <ul className="grid gap-2 lg:grid-cols-2">
           {values.concepts.map((concept, index) => (
             <RowFrame
               key={concept.key}
+              {...rowSelection(concept.key)}
               index={index}
               count={values.concepts.length}
               heading={id.admin.conceptTitle}
@@ -813,19 +970,22 @@ export function ExperimentForm({
                 onBlur={scheduleAutosave}
                 className={inputClass}
               />
-              <MediaPicker
-                label={id.admin.conceptImage}
-                slot="concept"
-                value={concept.media_id}
-                items={mediaItems}
-                onChange={(next) => setRowMedia("concepts", concept.key, next)}
-              />
+              <RowMedia label={id.admin.conceptImage}>
+                <MediaPicker
+                  label={id.admin.conceptImage}
+                  slot="concept"
+                  value={concept.media_id}
+                  items={mediaItems}
+                  onChange={(next) => setRowMedia("concepts", concept.key, next)}
+                />
+              </RowMedia>
             </RowFrame>
           ))}
         </ul>
         <button
           type="button"
-          onClick={() => set("concepts", [...values.concepts, emptyConcept()], true)}
+          disabled={values.concepts.length >= batchLimits.concepts}
+          onClick={() => set("concepts", [...values.concepts, emptyConcept()])}
           className="btn-playful inline-flex min-h-touch w-fit items-center rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white px-5 py-2 text-base font-bold text-deep-charcoal"
         >
           + {id.admin.addConcept}

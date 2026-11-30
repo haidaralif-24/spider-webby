@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AdminBar } from "@/components/admin/admin-bar";
+import { ExperimentBatchList } from "@/components/admin/experiment-batch-list";
 import { requireAdmin } from "@/lib/auth";
 import { listExperiments } from "@/app/admin/eksperimen/queries";
 import id from "@/messages/id.json";
@@ -32,45 +33,7 @@ export default async function AdminExperimentsPage() {
           </Link>
         </div>
 
-        {experiments.length === 0 ? (
-          <p className="mt-8 text-base text-deep-charcoal/75">
-            {id.admin.expListEmpty}
-          </p>
-        ) : (
-          <ul className="mt-8 flex flex-col gap-3">
-            {experiments.map((experiment) => (
-              <li key={experiment.id}>
-                <Link
-                  href={`/admin/eksperimen/${experiment.id}`}
-                  className="btn-playful flex flex-wrap items-center gap-3 rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white px-5 py-4"
-                >
-                  <span className="font-display text-lg font-extrabold text-deep-charcoal">
-                    {experiment.title}
-                  </span>
-                  <span className="rounded-full border-[3px] border-deep-charcoal bg-lab-mist px-3 py-0.5 text-xs font-bold text-deep-charcoal">
-                    {id.field[
-                      experiment.field_slug as keyof typeof id.field
-                    ] ?? experiment.field_slug}
-                  </span>
-                  <span
-                    className={`rounded-full border-[3px] border-deep-charcoal px-3 py-0.5 text-xs font-bold text-deep-charcoal ${
-                      experiment.status === "published"
-                        ? "bg-science-green"
-                        : "bg-discovery-yellow"
-                    }`}
-                  >
-                    {experiment.status === "published"
-                      ? id.admin.statusPublished
-                      : id.admin.statusDraft}
-                  </span>
-                  <span className="ml-auto text-sm text-deep-charcoal/60">
-                    {experiment.slug}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ExperimentBatchList experiments={experiments} />
       </div>
     </>
   );

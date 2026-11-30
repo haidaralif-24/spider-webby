@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { buildSignedUpload, UPLOAD_FOLDER } from "@/lib/cloudinary-sign";
 import { createClient } from "@/lib/supabase/server";
@@ -30,14 +31,16 @@ export async function requestUploadSignature() {
   return buildSignedUpload();
 }
 
-export type SaveMediaInput = {
-  publicId: string;
-  alt: string;
-  width: number;
-  height: number;
-  format: string;
-  bytes: number;
-};
+const mediaSchema = z.object({
+  publicId: z.string().max(255).startsWith(`${UPLOAD_FOLDER}/`),
+  alt: z.string().trim().min(1, id.admin.uploadAltMissing).max(160),
+  width: z.number().int().positive().max(2147483647),
+  height: z.number().int().positive().max(2147483647),
+  format: z.string().min(1).max(20),
+  bytes: z.number().int().positive().max(2147483647),
+});
+
+export type SaveMediaInput = z.input<typeof mediaSchema>;
 
 export type SaveMediaResult = {
   error: string | null;
@@ -50,27 +53,27 @@ export async function saveMedia(
 ): Promise<SaveMediaResult> {
   const admin = await requireAdmin();
 
-  const alt = input.alt.trim();
-  if (!alt) return { error: id.admin.uploadAltMissing, id: null };
-  if (!input.publicId) return { error: id.admin.uploadFailed, id: null };
-
-  /* Only assets that came through our own signing endpoint. Without this, a
-   * caller could record a `public_id` pointing at anything in the Cloudinary
-   * account — including something they uploaded by other means. */
-  if (!input.publicId.startsWith(`${UPLOAD_FOLDER}/`)) {
-    return { error: id.admin.uploadFailed, id: null };
+  const parsed = mediaSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues.some((issue) => issue.path[0] === "alt")
+        ? id.admin.uploadAltMissing
+        : id.admin.uploadFailed,
+      id: null,
+    };
   }
+  const { publicId, alt, width, height, format, bytes } = parsed.data;
 
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("media")
     .insert({
-      public_id: input.publicId,
+      public_id: publicId,
       alt,
-      width: Math.round(input.width),
-      height: Math.round(input.height),
-      format: input.format,
-      bytes: Math.round(input.bytes),
+      width,
+      height,
+      format,
+      bytes,
       uploaded_by: admin.id,
       /* `draft` until something references it. The orphaned-upload sweep moves
        * unreferenced rows on from here (brief §3.2). */
@@ -78,6 +81,17 @@ export async function saveMedia(
     })
     .select("id")
     .single();
+
+  if (error?.code === "23505") {
+    // A retry can arrive after the first insert succeeded but its response was lost.
+    const { data: existing } = await supabase
+      .from("media")
+      .select("id")
+      .eq("public_id", publicId)
+      .eq("alt", alt)
+      .maybeSingle();
+    if (existing) return { error: null, id: existing.id };
+  }
 
   if (error || !data) {
     /* Same reasoning as the experiment save: the author gets a friendly

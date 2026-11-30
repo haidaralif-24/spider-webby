@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ChangeEvent } from "react";
-import { requestUploadSignature, saveMedia } from "@/app/admin/media/actions";
+import { recordUploadedMedia, uploadMediaFile } from "@/lib/admin-media-upload";
 import { MediaImage } from "@/components/media-image";
 import type { MediaSlot } from "@/lib/cloudinary";
 import id from "@/messages/id.json";
@@ -67,39 +67,7 @@ export function MediaPicker({
     setError(null);
 
     try {
-      const signed = await requestUploadSignature();
-
-      const body = new FormData();
-      body.append("file", file);
-      body.append("api_key", signed.apiKey);
-      for (const [key, field] of Object.entries(signed.fields)) {
-        body.append(key, field);
-      }
-
-      const response = await fetch(signed.endpoint, { method: "POST", body });
-      if (!response.ok) throw new Error(`upload failed: ${response.status}`);
-
-      const result = (await response.json()) as {
-        public_id: string;
-        width: number;
-        height: number;
-        format: string;
-        bytes: number;
-      };
-
-      const saved = await saveMedia({
-        publicId: result.public_id,
-        alt: alt.trim(),
-        width: result.width,
-        height: result.height,
-        format: result.format,
-        bytes: result.bytes,
-      });
-
-      if (saved.error) {
-        setError(saved.error);
-        return;
-      }
+      const saved = await recordUploadedMedia(await uploadMediaFile(file), alt);
 
       /* Select it straight away rather than making the author hunt for it in the
        * library. */
@@ -107,8 +75,8 @@ export function MediaPicker({
       if (fileRef.current) fileRef.current.value = "";
       onChange(saved.id);
       router.refresh();
-    } catch {
-      setError(id.admin.uploadFailed);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : id.admin.uploadFailed);
     } finally {
       setBusy(false);
     }
