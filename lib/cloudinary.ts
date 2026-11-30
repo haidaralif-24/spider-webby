@@ -58,6 +58,8 @@ export const MEDIA_SLOTS = {
   hero: { aspect: "16:9", width: 1200 },
   /** Illustration inside a numbered step. */
   step: { aspect: "4:3", width: 800 },
+  /** Diagrams retain every edge and label. */
+  concept: { aspect: undefined, width: 960 },
   /** Grid card thumbnail. */
   thumb: { aspect: "1:1", width: 400 },
 } as const;

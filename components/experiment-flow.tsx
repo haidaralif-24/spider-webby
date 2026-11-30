@@ -311,14 +311,14 @@ export function ExperimentFlow({
   const horizontalAllowed = steps.length <= 4;
 
   return (
-    <div className={className}>
+    <div className={`@container/flow ${className ?? ""}`}>
       <VerticalFlow
         steps={steps}
         tone={tone}
-        className={horizontalAllowed ? "w-full sm:hidden" : "w-full"}
+        className={horizontalAllowed ? "mx-auto w-full max-w-xs @min-[40rem]/flow:hidden" : "mx-auto w-full max-w-xs"}
       />
       {horizontalAllowed ? (
-        <HorizontalFlow steps={steps} tone={tone} className="hidden w-full sm:block" />
+        <HorizontalFlow steps={steps} tone={tone} className="hidden w-full @min-[40rem]/flow:block" />
       ) : null}
     </div>
   );

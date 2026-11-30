@@ -1,6 +1,10 @@
 import { MediaImage } from "@/components/media-image";
 import type { ExperimentStep } from "@/lib/content";
 
+function normalizeInstruction(text: string) {
+  return text.trim().replace(/\s+/g, " ").toLocaleLowerCase("id");
+}
+
 /**
  * The numbered steps — the actual content of the page.
  *
@@ -19,11 +23,11 @@ import type { ExperimentStep } from "@/lib/content";
  */
 export function ExperimentSteps({
   steps,
-  tone,
+  fill,
 }: {
   steps: readonly ExperimentStep[];
-  /** Node fill, as a `fill-*` utility, matching the flowchart above. */
-  tone: string;
+  /** Background of the numbered badge, using the field theme. */
+  fill: string;
 }) {
   return (
     <ol className="flex flex-col gap-5">
@@ -34,12 +38,12 @@ export function ExperimentSteps({
         >
           <span
             aria-hidden="true"
-            className={`${tone} flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-[3px] border-deep-charcoal font-display text-lg font-extrabold text-deep-charcoal`}
+            className={`${fill} flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-[3px] border-deep-charcoal font-display text-lg font-extrabold text-deep-charcoal`}
           >
             {index + 1}
           </span>
 
-          <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
             <h3 className="font-display text-xl font-extrabold text-pretty text-deep-charcoal">
               {step.title}
             </h3>
@@ -53,14 +57,16 @@ export function ExperimentSteps({
                 width={step.media.width}
                 height={step.media.height}
                 slot="step"
-                sizes="(min-width: 1024px) 560px, 90vw"
-                className="w-full rounded-2xl border-[3px] border-deep-charcoal"
+                sizes="(min-width: 768px) 640px, 90vw"
+                className="h-auto w-full max-w-2xl rounded-2xl border-[3px] border-deep-charcoal"
               />
             ) : null}
 
-            <p className="whitespace-pre-line text-base text-pretty text-deep-charcoal/85">
-              {step.body}
-            </p>
+            {step.body.trim() && normalizeInstruction(step.body) !== normalizeInstruction(step.title) ? (
+              <p className="max-w-prose whitespace-pre-line text-base text-pretty text-deep-charcoal/85">
+                {step.body}
+              </p>
+            ) : null}
           </div>
         </li>
       ))}

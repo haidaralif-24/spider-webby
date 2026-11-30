@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import fieldsData from "@/content/fields.json";
 import { createPublicClient } from "@/lib/supabase/public";
@@ -17,9 +18,8 @@ import { createPublicClient } from "@/lib/supabase/public";
  * it at runtime.
  *
  * These functions are async and cookie-free, so the pages that call them stay
- * statically rendered (AGENTS.md §4.5). They fail soft: a content read that
- * errors returns an empty list and logs, because a database blip should not fail
- * a deploy or a page render.
+ * statically rendered (AGENTS.md §4.5). Failed detail reads throw so ISR can
+ * retain the previous complete experiment, including its safety instructions.
  */
 
 export type FieldSlug = "fisika" | "kimia" | "biologi";
@@ -164,14 +164,23 @@ export type ExperimentStep = {
   media: ResolvedMedia | null;
 };
 
+export type ExperimentHazard = {
+  id: string;
+  hazard: string;
+  prevention: string;
+  response: string;
+};
+
 export type ExperimentConcept = {
   id: string;
   title: string;
   body: string;
+  media: ResolvedMedia | null;
 };
 
 export type ExperimentDetail = Experiment & {
   hero: ResolvedMedia | null;
+  hazards: ExperimentHazard[];
   materials: ExperimentMaterial[];
   steps: ExperimentStep[];
   concepts: ExperimentConcept[];
@@ -182,78 +191,88 @@ export type ExperimentCardData = Experiment & {
   hero: ResolvedMedia | null;
 };
 
-/**
- * One experiment with everything the detail page needs.
- *
- * Three queries plus one media lookup rather than a nested select, because the
- * media lookup is shared: the hero and every step image are resolved in a single
- * round trip and then attached from a map. A per-step join would be one request
- * per image.
- *
- * Returns `null` for anything the caller may not read — a draft, or a slug that
- * does not exist. RLS is what makes those the same answer, and the page turns
- * both into a 404 rather than leaking which one it was.
- */
-export async function getExperimentBySlug(
-  slug: string,
-): Promise<ExperimentDetail | null> {
-  const supabase = createPublicClient();
+type ExperimentSnapshot = Experiment & {
+  materials: ExperimentMaterial[];
+  hazards?: ExperimentHazard[];
+  steps: (Omit<ExperimentStep, "media"> & { media_id: string | null })[];
+  concepts: (Omit<ExperimentConcept, "media"> & { media_id?: string | null })[];
+};
 
-  const { data: experiment, error } = await supabase
-    .from("experiments")
-    .select(EXPERIMENT_COLUMNS)
-    .eq("slug", slug)
-    .eq("status", "published")
-    .maybeSingle();
+/** Embedded relations share one Postgres snapshot, including their order. */
+function readSnapshot(supabase: SupabaseClient, slug: string, legacy: boolean) {
+  const children = [
+    "materials:experiment_materials(id,label)",
+    "steps:experiment_steps(id,title,flow_label,body,media_id)",
+    legacy ? "concepts:experiment_concepts(id,title,body)"
+      : "concepts:experiment_concepts(id,title,body,media_id)",
+  ];
+  if (!legacy) children.push("hazards:experiment_hazards(id,hazard,prevention,response)");
 
-  if (error) {
-    console.error("[content] getExperimentBySlug", slug, error);
-    return null;
+  const query = supabase.from("experiments")
+    .select([EXPERIMENT_COLUMNS, ...children].join(","))
+    .eq("slug", slug).eq("status", "published")
+    .order("order_index", { referencedTable: "materials" })
+    .order("order_index", { referencedTable: "steps" })
+    .order("order_index", { referencedTable: "concepts" });
+  if (!legacy) query.order("order_index", { referencedTable: "hazards" });
+  return query.maybeSingle<ExperimentSnapshot>();
+}
+
+async function getExperimentSnapshot(supabase: SupabaseClient, slug: string) {
+  const current = await readSnapshot(supabase, slug, false);
+  if (!current.error) {
+    if (current.data && !Array.isArray(current.data.hazards)) {
+      throw new Error("Experiment response is missing its safety guidance");
+    }
+    return current.data;
   }
+
+  // Only a missing relationship can signal the pre-migration schema. Missing
+  // grants, failed requests and partial migrations must never suppress warnings.
+  if (current.error.code !== "PGRST200" || !current.error.message.includes("'experiment_hazards'")) {
+    throw current.error;
+  }
+  const legacy = await readSnapshot(supabase, slug, true);
+  if (legacy.error) throw legacy.error;
+
+  // Check after fetching the legacy snapshot so a migration during this read
+  // cannot cause a newly published experiment to be served without its warnings.
+  const [hazards, conceptMedia] = await Promise.all([
+    supabase.from("experiment_hazards").select("id").limit(0),
+    supabase.from("experiment_concepts").select("media_id").limit(0),
+  ]);
+  if (hazards.error?.code !== "PGRST205" || conceptMedia.error?.code !== "42703" ||
+      !conceptMedia.error.message.includes("experiment_concepts.media_id")) {
+    throw current.error;
+  }
+  return legacy.data;
+}
+
+/** Shared by page metadata and the page itself within a single render. */
+export const getExperimentBySlug = cache(async (
+  slug: string,
+): Promise<ExperimentDetail | null> => {
+  const supabase = createPublicClient();
+  const experiment = await getExperimentSnapshot(supabase, slug);
   if (!experiment) return null;
 
-  const [materials, steps, concepts] = await Promise.all([
-    supabase
-      .from("experiment_materials")
-      .select("id, label")
-      .eq("experiment_id", experiment.id)
-      .order("order_index"),
-    supabase
-      .from("experiment_steps")
-      .select("id, title, flow_label, body, media_id")
-      .eq("experiment_id", experiment.id)
-      .order("order_index"),
-    supabase
-      .from("experiment_concepts")
-      .select("id, title, body")
-      .eq("experiment_id", experiment.id)
-      .order("order_index"),
-  ]);
-
-  const stepRows = steps.data ?? [];
-
-  /* One lookup for the hero and every step image together. */
   const mediaById = await resolveMedia(supabase, [
     experiment.hero_media_id,
-    ...stepRows.map((step) => step.media_id),
+    ...experiment.steps.map((step) => step.media_id),
+    ...experiment.concepts.map((concept) => concept.media_id ?? null),
   ]);
-
   return {
-    ...(experiment as Experiment),
-    hero: experiment.hero_media_id
-      ? (mediaById.get(experiment.hero_media_id) ?? null)
-      : null,
-    materials: (materials.data ?? []) as ExperimentMaterial[],
-    steps: stepRows.map((step) => ({
-      id: step.id,
-      title: step.title,
-      flow_label: step.flow_label,
-      body: step.body,
-      media: step.media_id ? (mediaById.get(step.media_id) ?? null) : null,
+    ...experiment,
+    hero: experiment.hero_media_id ? mediaById.get(experiment.hero_media_id) ?? null : null,
+    hazards: experiment.hazards ?? [],
+    steps: experiment.steps.map(({ media_id, ...step }) => ({
+      ...step, media: media_id ? mediaById.get(media_id) ?? null : null,
     })),
-    concepts: (concepts.data ?? []) as ExperimentConcept[],
+    concepts: experiment.concepts.map(({ media_id, ...concept }) => ({
+      ...concept, media: media_id ? mediaById.get(media_id) ?? null : null,
+    })),
   };
-}
+});
 
 /**
  * Every published slug, for `generateStaticParams`.

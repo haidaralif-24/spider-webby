@@ -303,7 +303,7 @@ The public site gets `select` only, and the read policy is `status = 'published'
 
 Most of the site is easy responsive work now that the interactive is gone. What's left:
 
-- **Experiment detail** is the one page with a real layout decision. Recommended vertical order: hero illustration → flowchart → numbered steps with images → concepts/theory. Single column on mobile; on desktop, two columns with concept/theory sticky beside the steps.
+- **Experiment detail** is the one page with a real layout decision. Show the hook and hero, any safety guidance, materials, numbered steps, then concepts on both phone and desktop. Above the list, offer the derived flowchart in a closed native disclosure. Each hazard pairs prevention with what to do if it happens. A concept may include one uncropped illustration with alt text.
 - **The flowchart must reflow.** Vertical on mobile; horizontal only when it's short (≤4 steps) and the viewport is wide. See §5.4.
 - **Touch targets ≥ 44px**, and no hover-only affordances — there is no hover on a phone.
 - **Desktop gets the extra width**: 3–4 column experiment grid, wider media in steps.
@@ -444,7 +444,8 @@ experiments       id, slug, field_id, title, hook, difficulty,
 experiment_materials  id, experiment_id, order, label, icon_svg
 experiment_steps      id, experiment_id, order, title, flow_label,
                       body, media_id
-experiment_concepts   id, experiment_id, order, title, body
+experiment_concepts   id, experiment_id, order, title, body, media_id (optional)
+experiment_hazards    id, experiment_id, order, hazard, prevention, response
 ```
 
 **Media — the join between the two systems**

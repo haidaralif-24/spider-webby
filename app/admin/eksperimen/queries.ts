@@ -11,18 +11,23 @@ import type { MediaItem } from "@/components/admin/media-picker";
  * AGENTS.md §4.2.
  */
 
-/** React list keys are not content. Generated on read, never persisted. */
-const listKey = () => Math.random().toString(36).slice(2);
+const MEDIA_FIELDS = "id, public_id, alt, width, height";
 
-export async function listMediaItems(): Promise<MediaItem[]> {
+export async function listMediaItems(
+  selected: readonly (string | null)[] = [],
+): Promise<MediaItem[]> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("media")
-    .select("id, public_id, alt, width, height")
-    .order("created_at", { ascending: false })
-    .limit(200);
+  const { data, error } = await supabase.from("media").select(MEDIA_FIELDS)
+    .order("created_at", { ascending: false }).limit(200);
+  if (error) throw new Error("Unable to load media", { cause: error });
 
-  return data ?? [];
+  const recent = new Set(data.map((item) => item.id));
+  const missing = [...new Set(selected.filter((id): id is string => id !== null && !recent.has(id)))];
+  if (missing.length === 0) return data;
+
+  const linked = await supabase.from("media").select(MEDIA_FIELDS).in("id", missing);
+  if (linked.error) throw new Error("Unable to load selected media", { cause: linked.error });
+  return [...data, ...linked.data];
 }
 
 export type ExperimentSummary = {
@@ -47,60 +52,49 @@ export async function listExperiments(): Promise<ExperimentSummary[]> {
 
 export async function getExperimentFormValues(
   id: string,
-): Promise<ExperimentFormValues | null> {  const supabase = await createClient();
+): Promise<ExperimentFormValues | null> {
+  const supabase = await createClient();
 
-  const { data: experiment } = await supabase
-    .from("experiments")
-    .select(
-      "id, slug, field_slug, title, author_name, hook, difficulty, est_minutes, hero_media_id",
-    )
+  // Read the revision and children in a single snapshot. Using the revision
+  // of a different snapshot would invalidate the editor's concurrency check.
+  const { data: experiment, error } = await supabase.from("experiments")
+    .select(`
+      slug, status, updated_at, field_slug, title, author_name, hook,
+      difficulty, est_minutes, hero_media_id,
+      materials:experiment_materials(id, label, order_index),
+      steps:experiment_steps(id, title, flow_label, body, media_id, order_index),
+      concepts:experiment_concepts(id, title, body, media_id, order_index),
+      hazards:experiment_hazards(id, hazard, prevention, response, order_index)
+    `)
     .eq("id", id)
     .maybeSingle();
-
+  if (error) throw new Error("Unable to load experiment content", { cause: error });
   if (!experiment) return null;
 
-  const [materials, steps, concepts] = await Promise.all([
-    supabase
-      .from("experiment_materials")
-      .select("label, order_index")
-      .eq("experiment_id", id)
-      .order("order_index"),
-    supabase
-      .from("experiment_steps")
-      .select("title, flow_label, body, media_id, order_index")
-      .eq("experiment_id", id)
-      .order("order_index"),
-    supabase
-      .from("experiment_concepts")
-      .select("title, body, order_index")
-      .eq("experiment_id", id)
-      .order("order_index"),
-  ]);
+  function ordered<T extends { order_index: number }>(rows: T[]) {
+    return rows.sort((first, second) => first.order_index - second.order_index);
+  }
 
   return {
+    updated_at: experiment.updated_at,
+    status: experiment.status,
     slug: experiment.slug,
-    field_slug: experiment.field_slug as ExperimentFormValues["field_slug"],
+    field_slug: experiment.field_slug,
     title: experiment.title,
     author_name: experiment.author_name ?? "",
     hook: experiment.hook,
-    difficulty: experiment.difficulty as ExperimentFormValues["difficulty"],
+    difficulty: experiment.difficulty,
     est_minutes: experiment.est_minutes,
     hero_media_id: experiment.hero_media_id,
-    materials: (materials.data ?? []).map((row) => ({
-      key: listKey(),
-      label: row.label,
+    hazards: ordered(experiment.hazards).map((item) => ({
+      key: item.id, hazard: item.hazard, prevention: item.prevention, response: item.response,
     })),
-    steps: (steps.data ?? []).map((row) => ({
-      key: listKey(),
-      title: row.title,
-      flow_label: row.flow_label ?? "",
-      body: row.body,
-      media_id: row.media_id,
+    materials: ordered(experiment.materials).map((item) => ({ key: item.id, label: item.label })),
+    steps: ordered(experiment.steps).map((item) => ({
+      key: item.id, title: item.title, body: item.body, flow_label: item.flow_label ?? "", media_id: item.media_id,
     })),
-    concepts: (concepts.data ?? []).map((row) => ({
-      key: listKey(),
-      title: row.title,
-      body: row.body,
+    concepts: ordered(experiment.concepts).map((item) => ({
+      key: item.id, title: item.title, body: item.body, media_id: item.media_id,
     })),
   };
 }

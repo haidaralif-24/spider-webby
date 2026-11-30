@@ -15,6 +15,7 @@ const eslintConfig = defineConfig([
     // Scratch space: audit scripts and screenshots. Not shipped, not part of the
     // app, and their warnings bury the ones that are.
     ".workbuddy-ai/**",
+    ".codex/skills/**",
   ]),
 ]);
 

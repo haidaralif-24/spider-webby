@@ -23,12 +23,13 @@ export default async function EditExperimentPage({
   const admin = await requireAdmin();
   const { id: experimentId } = await params;
 
-  const [values, mediaItems] = await Promise.all([
-    getExperimentFormValues(experimentId),
-    listMediaItems(),
-  ]);
-
+  const values = await getExperimentFormValues(experimentId);
   if (!values) notFound();
+  const mediaItems = await listMediaItems([
+    values.hero_media_id,
+    ...values.steps.map((step) => step.media_id),
+    ...values.concepts.map((concept) => concept.media_id),
+  ]);
 
   return (
     <>

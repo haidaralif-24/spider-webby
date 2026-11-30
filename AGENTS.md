@@ -12,7 +12,7 @@ An Indonesian-language science website for kids (roughly ages 6–14). Three fie
 
 Mascot is a purple spider named **Webby**.
 
-**Current phase: P0.** See §5.
+**Current phase: P1 (Admin) in progress.** The P0 shell is built; the authoring path is largely built. See §5 and `docs/STATUS.md` (verified 2026-11-29).
 
 ---
 
@@ -25,7 +25,7 @@ Mascot is a purple spider named **Webby**.
 | Backend | Supabase (Postgres, Auth, RLS, Edge Functions) — the system of record for everything |
 | Images | Cloudinary — **image bytes only** |
 | Hosting | Vercel |
-| Package manager | npm (do not introduce a second lockfile) |
+| Package manager | **pnpm** (do not introduce a second lockfile) |
 
 ### Do NOT add these without asking
 
@@ -158,8 +158,8 @@ Field colours are fixed. Use them via Tailwind theme tokens, never as inline hex
 
 | Phase | Scope | Status |
 |---|---|---|
-| **P0 — Shell** | Routing scaffold with `[locale]`, design tokens, home, field pages, experiment detail, **`<ExperimentFlow>`**, rendered from **local seed data**. Cloudinary wired. **No database.** | **← current** |
-| **P1 — Admin dashboard** | Custom `/admin` on Supabase Postgres. Experiment editor, media library, trivia editor, role enforcement. Migrate seed data in. | |
+| **P0 — Shell** | Routing scaffold with `[locale]`, design tokens, home, field pages, experiment detail, **`<ExperimentFlow>`**, rendered from **local seed data**. Cloudinary wired. **No database.** | ✅ built (content has since moved to Supabase in P1) |
+| **P1 — Admin dashboard** | Custom `/admin` on Supabase Postgres. Experiment editor, media library, trivia editor, role enforcement. Migrate seed data in. | **← in progress** (editor + media + auth built; trivia editor not yet) |
 | **P2 — Trivia + points** | Anonymous auth, trivia engine, `award_points()` RPC, ledger, profile. *(Scope depends on deferred decisions — see §6.)* | |
 | **P3 — Gamification** | Layered-SVG mascot, cosmetics, badges. | |
 | **P4 — Polish** | English locale, teacher view, PWA. | |
@@ -231,10 +231,10 @@ docs/SpiderWeb-Technical-Brief.md     the rationale for everything above
 ## 8. Commands
 
 ```bash
-npm run dev          # local dev
-npm run build        # must pass before any task is called done
-npm run lint         # must pass
-npm run typecheck    # must pass — strict mode, no suppressions
+pnpm dev          # local dev
+pnpm build        # must pass before any task is called done
+pnpm lint         # must pass
+pnpm typecheck    # must pass — strict mode, no suppressions
 ```
 
 Do not suppress TypeScript errors with `@ts-ignore` or `any`. If a type is genuinely unknown, use `unknown` and narrow it.

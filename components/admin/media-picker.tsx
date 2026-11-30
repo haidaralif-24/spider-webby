@@ -128,7 +128,7 @@ export function MediaPicker({
               height={selected.height}
               slot={slot}
               sizes="200px"
-              className="h-[120px] w-[200px] rounded-xl border-[3px] border-deep-charcoal object-cover"
+              className={`h-[120px] w-[200px] rounded-xl border-[3px] border-deep-charcoal ${slot === "concept" ? "object-contain" : "object-cover"}`}
             />
           ) : (
             <div className="flex h-[120px] w-[200px] items-center justify-center rounded-xl border-[3px] border-dashed border-deep-charcoal/40 text-sm text-deep-charcoal/60">

@@ -6,21 +6,6 @@ import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import id from "@/messages/id.json";
 
-/**
- * Saving an experiment.
- *
- * AGENTS.md §7: "Validate all input at the Server Action boundary with Zod."
- * The form validates too, so the author gets inline feedback while typing
- * (§4.6 — validation teaches, it does not punish). This is the boundary, and it
- * is the one that counts: a Server Action is reachable by anyone who can POST to
- * it, so a client-side check is a courtesy and never a control.
- *
- * The whole experiment saves at once — the row plus its three repeatable lists.
- * The children are replaced rather than diffed: with one author and lists in the
- * tens, a diff would be more code and more ways to be wrong, and `on delete
- * cascade` plus a single transaction-shaped sequence keeps it consistent.
- */
-
 const MAX = {
   title: 120,
   hook: 200,
@@ -44,17 +29,19 @@ const stepSchema = z.object({
     .trim()
     .max(MAX.flowLabel)
     .transform((value) => (value.length > 0 ? value : null)),
-  body: z.string().trim().min(1, id.admin.errStepBody).max(MAX.body),
+  body: z.string().trim().max(MAX.body),
   media_id: z.uuid().nullable(),
 });
 
 const conceptSchema = z.object({
+  media_id: z.uuid().nullable(),
   title: z.string().trim().min(1, id.admin.errConceptTitle).max(MAX.title),
   body: z.string().trim().min(1, id.admin.errConceptBody).max(MAX.body),
 });
 
 const experimentSchema = z.object({
   id: z.uuid().nullable(),
+  expected_updated_at: z.iso.datetime({ offset: true }).nullable(),
   slug: z
     .string()
     .trim()
@@ -85,6 +72,24 @@ const experimentSchema = z.object({
    * to follow, which is the whole content of the page. */
   steps: z.array(stepSchema).min(1, id.admin.errStepsMin).max(20),
   concepts: z.array(conceptSchema).max(10),
+  hazards: z.array(z.object({
+    hazard: z.string().trim().max(500),
+    prevention: z.string().trim().max(500),
+    response: z.string().trim().max(500),
+  })).max(20),
+}).superRefine((value, context) => {
+  if (value.status !== "published") return;
+  value.hazards.forEach((entry, index) => {
+    for (const field of ["hazard", "prevention", "response"] as const) {
+      if (!entry[field]) {
+        context.addIssue({
+          code: "custom",
+          path: ["hazards", index, field],
+          message: id.admin.errHazardIncomplete,
+        });
+      }
+    }
+  });
 });
 
 export type ExperimentInput = z.input<typeof experimentSchema>;
@@ -92,6 +97,7 @@ export type ExperimentInput = z.input<typeof experimentSchema>;
 export type SaveResult = {
   ok: boolean;
   id: string | null;
+  updated_at?: string;
   /** A summary for the top of the form. */
   error: string | null;
   /** Per-field messages, keyed by dotted path. */
@@ -120,7 +126,7 @@ function report(context: string, detail: unknown) {
 const UNIQUE_VIOLATION = "23505";
 
 export async function saveExperiment(input: unknown): Promise<SaveResult> {
-  const admin = await requireAdmin();
+  await requireAdmin();
 
   const parsed = experimentSchema.safeParse(input);
   if (!parsed.success) {
@@ -138,144 +144,33 @@ export async function saveExperiment(input: unknown): Promise<SaveResult> {
   const data = parsed.data;
   const supabase = await createClient();
 
-  /* `published_at` is stamped once, on the draft -> published transition. An
-   * autosave of an already-published experiment must not move its date. */
-  let publishedAt: string | null = null;
-  if (data.id) {
-    const { data: current } = await supabase
-      .from("experiments")
-      .select("published_at")
-      .eq("id", data.id)
-      .maybeSingle();
-    publishedAt = current?.published_at ?? null;
-  }
-  if (data.status === "published" && !publishedAt) {
-    publishedAt = new Date().toISOString();
-  }
-  if (data.status === "draft") publishedAt = null;
+  const { data: saved, error } = await supabase
+    .rpc("save_experiment", { payload: data })
+    .single<{ id: string; old_slug: string | null; old_field: string | null; updated_at: string }>();
 
-  const row = {
-    slug: data.slug,
-    field_slug: data.field_slug,
-    title: data.title,
-    author_name: data.author_name,
-    hook: data.hook,
-    difficulty: data.difficulty,
-    est_minutes: data.est_minutes,
-    hero_media_id: data.hero_media_id,
-    status: data.status,
-    published_at: publishedAt,
-    /* The account. An authenticated uuid, impossible to forge — which is why it
-     * is kept alongside `author_name` rather than replaced by it. */
-    updated_by: admin.id,
-  };
-
-  let experimentId = data.id;
-
-  if (experimentId) {
-    const { error } = await supabase
-      .from("experiments")
-      .update(row)
-      .eq("id", experimentId);
-    if (error) {
-      report("update experiment", error);
-      return {
-        ...FAILED,
-        error: error.code === UNIQUE_VIOLATION ? id.admin.slugTaken : FAILED.error,
-      };
-    }
-  } else {
-    const { data: inserted, error } = await supabase
-      .from("experiments")
-      .insert(row)
-      .select("id")
-      .single();
-    if (error || !inserted) {
-      report("insert experiment", error);
-      return {
-        ...FAILED,
-        error: error?.code === UNIQUE_VIOLATION ? id.admin.slugTaken : FAILED.error,
-      };
-    }
-    experimentId = inserted.id;
+  if (error || !saved) {
+    report("save experiment", error);
+    return {
+      ...FAILED,
+      error: error?.code === "PT409" ? id.admin.saveConflict
+        : error?.code === UNIQUE_VIOLATION ? id.admin.slugTaken : FAILED.error,
+    };
   }
 
-  /* Replace the children. Delete-then-insert keeps ordering trivially correct —
-   * `order_index` is just the array position — and the cascade means an
-   * interrupted save cannot leave half an experiment behind. */
-  await supabase
-    .from("experiment_materials")
-    .delete()
-    .eq("experiment_id", experimentId);
-  await supabase
-    .from("experiment_steps")
-    .delete()
-    .eq("experiment_id", experimentId);
-  await supabase
-    .from("experiment_concepts")
-    .delete()
-    .eq("experiment_id", experimentId);
-
-  if (data.materials.length > 0) {
-    await supabase.from("experiment_materials").insert(
-      data.materials.map((material, index) => ({
-        experiment_id: experimentId,
-        order_index: index,
-        label: material.label,
-      })),
-    );
+  const paths = new Set<string>();
+  if (saved.old_slug && saved.old_field) {
+    paths.add("/");
+    paths.add(`/${saved.old_field}`);
+    paths.add(`/eksperimen/${saved.old_slug}`);
   }
-
-  const { error: stepsError } = await supabase.from("experiment_steps").insert(
-    data.steps.map((step, index) => ({
-      experiment_id: experimentId,
-      order_index: index,
-      title: step.title,
-      flow_label: step.flow_label,
-      body: step.body,
-      media_id: step.media_id,
-    })),
-  );
-  if (stepsError) {
-    report("insert steps", stepsError);
-    return { ...FAILED, id: experimentId };
-  }
-
-  if (data.concepts.length > 0) {
-    await supabase.from("experiment_concepts").insert(
-      data.concepts.map((concept, index) => ({
-        experiment_id: experimentId,
-        order_index: index,
-        title: concept.title,
-        body: concept.body,
-      })),
-    );
-  }
-
-  /* Mark every referenced image as in use. This is what stops the orphan sweep
-   * (brief §3.2) from deleting something the site is serving. */
-  const referenced = [
-    data.hero_media_id,
-    ...data.steps.map((step) => step.media_id),
-  ].filter((value): value is string => value !== null);
-
-  if (referenced.length > 0) {
-    await supabase
-      .from("media")
-      .update({ status: "in_use" })
-      .in("id", referenced);
-  }
-
-  /* AGENTS.md §4.5 — publishing calls `revalidatePath()`. The public pages are
-   * static, so without this a newly published experiment would not appear until
-   * the next deploy. */
   if (data.status === "published") {
-    revalidatePath("/");
-    revalidatePath(`/${data.field_slug}`);
-    revalidatePath(`/eksperimen/${data.slug}`);
+    paths.add("/");
+    paths.add(`/${data.field_slug}`);
+    paths.add(`/eksperimen/${data.slug}`);
   }
+  for (const path of paths) revalidatePath(path);
 
-  return { ok: true, id: experimentId, error: null, issues: [] };
+  return { ok: true, id: saved.id, updated_at: saved.updated_at, error: null, issues: [] };
 }
 
 export async function deleteExperiment(experimentId: string) {
@@ -286,12 +181,19 @@ export async function deleteExperiment(experimentId: string) {
 
   const supabase = await createClient();
   /* Children go with it: every child table declares `on delete cascade`. */
-  const { error } = await supabase
+  const { data: deleted, error } = await supabase
     .from("experiments")
     .delete()
-    .eq("id", parsed.data);
+    .eq("id", parsed.data)
+    .select("status, slug, field_slug")
+    .single();
 
-  if (error) return { ok: false };
+  if (error || !deleted) return { ok: false };
+  if (deleted.status === "published") {
+    revalidatePath("/");
+    revalidatePath(`/${deleted.field_slug}`);
+    revalidatePath(`/eksperimen/${deleted.slug}`);
+  }
 
   revalidatePath("/admin/eksperimen");
   return { ok: true };

@@ -25,6 +25,9 @@ export default async function NewExperimentPage() {
 
   const initial: ExperimentFormValues = {
     slug: "",
+    status: "draft",
+    updated_at: null,
+    hazards: [],
     field_slug: "fisika",
     title: "",
     /* Prefilled from the last experiment, because the shared admin account says

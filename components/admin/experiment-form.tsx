@@ -3,32 +3,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { saveExperiment, type SaveResult } from "@/app/admin/eksperimen/actions";
 import { MediaPicker, type MediaItem } from "@/components/admin/media-picker";
-import { ExperimentFlow } from "@/components/experiment-flow";
+import { ExperimentBody } from "@/components/experiment-body";
+import { createExperimentSaveQueue } from "@/lib/experiment-save-queue";
 import id from "@/messages/id.json";
 
-/**
- * The experiment editor.
- *
- * Follows AGENTS.md §4.6 throughout:
- * - **Structured repeatable fields only.** Materials, steps and concepts are
- *   repeatable rows with named inputs. There is no markdown box and no raw HTML
- *   anywhere on this page, which is why the step body is a plain textarea and
- *   not a rich-text editor.
- * - **Drag to reorder**, with up/down buttons alongside it. Drag alone would be
- *   unusable on a phone and unreachable from a keyboard, and §4.9 says no
- *   affordance may be pointer-only.
- * - **A live flowchart preview**, rendering the real `<ExperimentFlow>` from the
- *   current step state — never a mock approximation — with a phone/desktop
- *   toggle so the author sees both orientations.
- * - **Autosave on blur**, with a "tersimpan" confirmation.
- * - **Validation that teaches**: live character counters and hints up front, not
- *   a wall of red after submit.
- *
- * The uploader name is read from the session, not typed. A free-text name field
- * would be a new PII surface and a spoofable audit trail; the authenticated
- * admin is the only answer that is both.
- */
-
+/** Structured authoring for the experiment page. The live preview uses the
+ * same body component as public pages. Drafts autosave on blur, while changes
+ * to a published page require an explicit save. */
 type FieldSlug = "fisika" | "kimia" | "biologi";
 type Difficulty = "mudah" | "sedang" | "sulit";
 
@@ -40,9 +21,13 @@ type StepValue = {
   media_id: string | null;
 };
 type MaterialValue = { key: string; label: string };
-type ConceptValue = { key: string; title: string; body: string };
+type ConceptValue = { key: string; title: string; body: string; media_id: string | null };
+type HazardValue = { key: string; hazard: string; prevention: string; response: string };
 
 export type ExperimentFormValues = {
+  status: "draft" | "published";
+  updated_at: string | null;
+  hazards: HazardValue[];
   slug: string;
   field_slug: FieldSlug;
   title: string;
@@ -61,11 +46,10 @@ export type ExperimentFormValues = {
   concepts: ConceptValue[];
 };
 
-/** Written out rather than derived: Tailwind scans for complete class names. */
 const FIELD_OPTIONS = [
-  { value: "fisika", label: id.field.fisika, tone: "fill-field-fisika" },
-  { value: "kimia", label: id.field.kimia, tone: "fill-field-kimia" },
-  { value: "biologi", label: id.field.biologi, tone: "fill-field-biologi" },
+  { value: "fisika", label: id.field.fisika },
+  { value: "kimia", label: id.field.kimia },
+  { value: "biologi", label: id.field.biologi },
 ] as const;
 
 const DIFFICULTY_OPTIONS = [
@@ -97,6 +81,7 @@ const emptyConcept = (): ConceptValue => ({
   key: newKey(),
   title: "",
   body: "",
+  media_id: null,
 });
 
 /** Move an item, returning a new array. Used by both drag and the buttons. */
@@ -112,7 +97,7 @@ const inputClass =
   "min-h-touch w-full rounded-xl border-[3px] border-deep-charcoal bg-cloud-white px-3 py-2 text-base text-deep-charcoal outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-deep-charcoal";
 
 const smallButtonClass =
-  "inline-flex h-9 w-9 items-center justify-center rounded-lg border-[3px] border-deep-charcoal bg-cloud-white text-sm font-bold text-deep-charcoal disabled:opacity-40";
+  "inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg border-[3px] border-deep-charcoal bg-cloud-white text-sm font-bold text-deep-charcoal disabled:opacity-40";
 
 function GripIcon() {
   return (
@@ -213,102 +198,93 @@ export function ExperimentForm({
   accountEmail: string | null;
 }) {
   const [values, setValues] = useState<ExperimentFormValues>(initial);
+  const [status, setStatus] = useState(initial.status);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [result, setResult] = useState<SaveResult | null>(null);
   const [preview, setPreview] = useState<"phone" | "desktop">("phone");
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragFrom, setDragFrom] = useState<{ list: string; index: number } | null>(null);
 
-  /* Refs, because the autosave timer fires outside React's render cycle and a
-   * closure over `values` would save whatever the value was when the timer was
-   * scheduled rather than what the author has since typed.
-   *
-   * Synced in an effect, not during render: assigning `ref.current` while
-   * rendering is what `react-hooks/refs` flags, and it is a real hazard — the
-   * render may be discarded and the ref would keep a value that never committed. */
-  const valuesRef = useRef(values);
+  const valuesRef = useRef(initial);
+  const savedValues = useRef(initial);
+  const idRef = useRef(experimentId);
+  const statusRef = useRef(initial.status);
+  const revisionRef = useRef(initial.updated_at);
+  const mounted = useRef(true);
+  const queue = useRef<ReturnType<typeof createExperimentSaveQueue> | null>(null);
+
   useEffect(() => {
-    valuesRef.current = values;
-  }, [values]);
-  const idRef = useRef<string | null>(experimentId);
-  const timer = useRef<number | null>(null);
+    mounted.current = true;
+    const saves = createExperimentSaveQueue(async (nextStatus, automatic) => {
+      if (!mounted.current) return;
+      const current = valuesRef.current;
+      if (automatic && (statusRef.current === "published" || current === savedValues.current)) return;
+
+      setBusy(true);
+      setSaved(false);
+      try {
+        const response = await saveExperiment({
+          ...current,
+          id: idRef.current,
+          expected_updated_at: revisionRef.current,
+          status: nextStatus,
+        });
+        if (!mounted.current) return;
+        setResult(response);
+        if (response.ok && response.id) {
+          if (!idRef.current) {
+            idRef.current = response.id;
+            window.history.replaceState(null, "", `/admin/eksperimen/${response.id}`);
+          }
+          revisionRef.current = response.updated_at ?? null;
+          statusRef.current = nextStatus;
+          setStatus(nextStatus);
+          savedValues.current = current;
+          setSaved(valuesRef.current === current);
+        }
+      } catch {
+        if (mounted.current) setResult({ ok: false, id: idRef.current, error: id.admin.saveFailed, issues: [] });
+      } finally {
+        if (mounted.current) setBusy(false);
+      }
+    }, AUTOSAVE_MS);
+    queue.current = saves;
+    return () => {
+      mounted.current = false;
+      saves.cancel();
+    };
+  }, []);
+
+  const scheduleAutosave = useCallback(() => {
+    if (statusRef.current === "draft" && valuesRef.current !== savedValues.current) queue.current?.schedule();
+  }, []);
 
   const set = useCallback(<K extends keyof ExperimentFormValues>(
     key: K,
     value: ExperimentFormValues[K],
+    saveAfterChange = false,
   ) => {
-    setValues((previous) => ({ ...previous, [key]: value }));
-  }, []);
+    const next = { ...valuesRef.current, [key]: value };
+    valuesRef.current = next;
+    setValues(next);
+    setSaved(false);
+    if (saveAfterChange) scheduleAutosave();
+  }, [scheduleAutosave]);
 
-  const persist = useCallback(
-    async (status: "draft" | "published", options: { silent: boolean }) => {
-      const current = valuesRef.current;
-      setBusy(true);
+  // Uploads can finish after the author edits another field or reorders a row.
+  function setRowMedia(list: "steps" | "concepts", key: string, media_id: string | null) {
+    const current = valuesRef.current;
+    if (list === "steps") {
+      set("steps", current.steps.map((item) => item.key === key ? { ...item, media_id } : item), true);
+    } else {
+      set("concepts", current.concepts.map((item) => item.key === key ? { ...item, media_id } : item), true);
+    }
+  }
 
-      const payload = {
-        id: idRef.current,
-        slug: current.slug,
-        field_slug: current.field_slug,
-        title: current.title,
-        author_name: current.author_name,
-        hook: current.hook,
-        difficulty: current.difficulty,
-        est_minutes: current.est_minutes,
-        hero_media_id: current.hero_media_id,
-        status,
-        /* `key` is a React list key, not content. Stripped here so it never
-         * reaches the database. */
-        materials: current.materials.map((item) => ({ label: item.label })),
-        steps: current.steps.map((step) => ({
-          title: step.title,
-          flow_label: step.flow_label,
-          body: step.body,
-          media_id: step.media_id,
-        })),
-        concepts: current.concepts.map((concept) => ({
-          title: concept.title,
-          body: concept.body,
-        })),
-      };
-
-      const response = await saveExperiment(payload);
-
-      if (response.ok && response.id) {
-        if (!idRef.current) {
-          idRef.current = response.id;
-          /* `replaceState`, not `router.replace`: a real navigation would
-           * re-render the page from the server and throw away everything the
-           * author has typed since. This only fixes the address bar. */
-          window.history.replaceState(
-            null,
-            "",
-            `/admin/eksperimen/${response.id}`,
-          );
-        }
-        setSaved(true);
-        window.setTimeout(() => setSaved(false), 2200);
-      }
-
-      if (!options.silent) setResult(response);
-      setBusy(false);
-      return response;
-    },
-    [],
-  );
-
-  /** Autosave, debounced. Silent, so a half-filled form does not shout. */
-  const scheduleAutosave = useCallback(() => {
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      void persist("draft", { silent: true });
-    }, AUTOSAVE_MS);
-  }, [persist]);
-
-  const activeTone =
-    FIELD_OPTIONS.find((option) => option.value === values.field_slug)?.tone ??
-    "fill-lab-mist";
+  const mediaById = new Map(mediaItems.map((item) => [item.id, item]));
 
   const issues = result && !result.ok ? result.issues : [];
+  const errorMessages = [...new Set(issues.map((issue) => issue.message))];
 
   return (
     <div className="flex flex-col gap-8">
@@ -316,7 +292,7 @@ export function ExperimentForm({
       <div className="sticky top-0 z-20 -mx-4 border-b-[3px] border-deep-charcoal bg-cloud-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center rounded-full border-[3px] border-deep-charcoal bg-lab-mist px-3 py-1 text-sm font-bold text-deep-charcoal">
-            {values.slug ? id.admin.statusDraft : id.admin.expNewHeading}
+            {status === "published" ? id.admin.statusPublished : id.admin.statusDraft}
           </span>
 
           {/* The account, not the byline. The admin login is shared, so this
@@ -333,7 +309,7 @@ export function ExperimentForm({
            * than being a purely visual cue. */}
           <span
             role="status"
-            className="text-sm font-bold text-science-green"
+            className="text-sm font-bold text-deep-charcoal"
             aria-live="polite"
           >
             {busy ? id.admin.saving : saved ? id.admin.saved : ""}
@@ -342,16 +318,14 @@ export function ExperimentForm({
           <span className="ml-auto flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={busy}
-              onClick={() => void persist("draft", { silent: false })}
+              onClick={() => void queue.current?.manual("draft")}
               className="btn-playful inline-flex min-h-touch items-center rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white px-5 py-2 text-base font-bold text-deep-charcoal disabled:opacity-70"
             >
               {id.admin.saveDraft}
             </button>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => void persist("published", { silent: false })}
+              onClick={() => void queue.current?.manual("published")}
               className="btn-playful inline-flex min-h-touch items-center rounded-2xl border-[3px] border-deep-charcoal bg-science-green px-5 py-2 text-base font-bold text-deep-charcoal disabled:opacity-70"
             >
               {id.admin.publish}
@@ -359,6 +333,8 @@ export function ExperimentForm({
           </span>
         </div>
       </div>
+
+      {status === "published" ? <p className="text-sm text-deep-charcoal">{id.admin.publishedHint}</p> : null}
 
       {/* A summary of what the server rejected. The inline hints above each
        * field do the teaching; this is the backstop when something slips
@@ -371,10 +347,8 @@ export function ExperimentForm({
           <p className="font-bold text-deep-charcoal">{result.error}</p>
           {issues.length > 0 ? (
             <ul className="mt-2 list-disc pl-5 text-sm text-deep-charcoal">
-              {issues.map((issue) => (
-                <li key={`${issue.path}-${issue.message}`}>
-                  {issue.path}: {issue.message}
-                </li>
+              {errorMessages.map((message) => (
+                <li key={message}>{message}</li>
               ))}
             </ul>
           ) : null}
@@ -529,8 +503,68 @@ export function ExperimentForm({
           slot="hero"
           value={values.hero_media_id}
           items={mediaItems}
-          onChange={(next) => set("hero_media_id", next)}
+          onChange={(next) => set("hero_media_id", next, true)}
         />
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <h2 className="font-display text-xl font-extrabold">{id.experiment.safetyHeading}</h2>
+        <p className="text-sm">{id.admin.hazardHint}</p>
+        <ul className="flex flex-col gap-3">
+          {values.hazards.map((entry, index) => (
+            <RowFrame
+              key={entry.key}
+              index={index}
+              count={values.hazards.length}
+              heading={id.admin.hazardEntry}
+              onMove={(from, to) => set("hazards", reorder(values.hazards, from, to), true)}
+              onRemove={() => set("hazards", values.hazards.filter((item) => item.key !== entry.key), true)}
+              onDragStart={() => setDragFrom({ list: "hazards", index })}
+              onDrop={() => {
+                if (dragFrom?.list === "hazards") {
+                  set("hazards", reorder(values.hazards, dragFrom.index, index), true);
+                  setDragFrom(null);
+                }
+              }}
+            >
+              {(["hazard", "prevention", "response"] as const).map((field) => {
+                const invalid = !entry[field].trim() && issues.some(
+                  (issue) => issue.path === `hazards.${index}.${field}`,
+                );
+                const errorId = `hazard-${entry.key}-${field}-error`;
+                return (
+                  <label key={field} className="flex flex-col gap-1">
+                    <span className="flex justify-between text-sm font-bold">
+                      {id.experiment[field]}
+                      <span className="font-normal">{entry[field].length}/500</span>
+                    </span>
+                    <textarea
+                      aria-invalid={invalid || undefined}
+                      aria-describedby={invalid ? errorId : undefined}
+                      value={entry[field]}
+                      rows={2}
+                      maxLength={500}
+                      className={inputClass}
+                      onBlur={scheduleAutosave}
+                      onChange={(event) => set("hazards", values.hazards.map((item) =>
+                        item.key === entry.key ? { ...item, [field]: event.target.value } : item
+                      ))}
+                    />
+                    {invalid ? <span id={errorId} className="text-sm font-bold">{id.admin.hazardFieldRequired}</span> : null}
+                  </label>
+                );
+              })}
+            </RowFrame>
+          ))}
+        </ul>
+        <button
+          type="button"
+          disabled={values.hazards.length >= 20}
+          onClick={() => set("hazards", [...values.hazards, { key: newKey(), hazard: "", prevention: "", response: "" }], true)}
+          className="btn-playful min-h-touch w-fit rounded-2xl border-[3px] border-deep-charcoal px-5 py-2 font-bold disabled:opacity-50"
+        >
+          + {id.admin.addHazard}
+        </button>
       </section>
 
       {/* ---- Materials --------------------------------------------------- */}
@@ -546,18 +580,19 @@ export function ExperimentForm({
               count={values.materials.length}
               heading={id.admin.materialLabel}
               onMove={(from, to) =>
-                set("materials", reorder(values.materials, from, to))
+                set("materials", reorder(values.materials, from, to), true)
               }
               onRemove={() =>
                 set(
                   "materials",
                   values.materials.filter((item) => item.key !== material.key),
+                  true,
                 )
               }
-              onDragStart={() => setDragFrom(index)}
+              onDragStart={() => setDragFrom({ list: "materials", index })}
               onDrop={() => {
-                if (dragFrom !== null) {
-                  set("materials", reorder(values.materials, dragFrom, index));
+                if (dragFrom?.list === "materials") {
+                  set("materials", reorder(values.materials, dragFrom.index, index), true);
                   setDragFrom(null);
                 }
               }}
@@ -586,7 +621,7 @@ export function ExperimentForm({
         </ul>
         <button
           type="button"
-          onClick={() => set("materials", [...values.materials, emptyMaterial()])}
+          onClick={() => set("materials", [...values.materials, emptyMaterial()], true)}
           className="btn-playful inline-flex min-h-touch w-fit items-center rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white px-5 py-2 text-base font-bold text-deep-charcoal"
         >
           + {id.admin.addMaterial}
@@ -605,17 +640,18 @@ export function ExperimentForm({
               index={index}
               count={values.steps.length}
               heading={id.admin.stepTitle}
-              onMove={(from, to) => set("steps", reorder(values.steps, from, to))}
+              onMove={(from, to) => set("steps", reorder(values.steps, from, to), true)}
               onRemove={() =>
                 set(
                   "steps",
                   values.steps.filter((item) => item.key !== step.key),
+                  true,
                 )
               }
-              onDragStart={() => setDragFrom(index)}
+              onDragStart={() => setDragFrom({ list: "steps", index })}
               onDrop={() => {
-                if (dragFrom !== null) {
-                  set("steps", reorder(values.steps, dragFrom, index));
+                if (dragFrom?.list === "steps") {
+                  set("steps", reorder(values.steps, dragFrom.index, index), true);
                   setDragFrom(null);
                 }
               }}
@@ -670,6 +706,7 @@ export function ExperimentForm({
                 <span className="text-sm font-bold text-deep-charcoal">
                   {id.admin.stepBody}
                 </span>
+                <span className="text-sm text-deep-charcoal/70">{id.admin.stepBodyHint}</span>
                 <textarea
                   value={step.body}
                   rows={3}
@@ -694,21 +731,14 @@ export function ExperimentForm({
                 slot="step"
                 value={step.media_id}
                 items={mediaItems}
-                onChange={(next) =>
-                  set(
-                    "steps",
-                    values.steps.map((item) =>
-                      item.key === step.key ? { ...item, media_id: next } : item,
-                    ),
-                  )
-                }
+                onChange={(next) => setRowMedia("steps", step.key, next)}
               />
             </RowFrame>
           ))}
         </ul>
         <button
           type="button"
-          onClick={() => set("steps", [...values.steps, emptyStep()])}
+          onClick={() => set("steps", [...values.steps, emptyStep()], true)}
           className="btn-playful inline-flex min-h-touch w-fit items-center rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white px-5 py-2 text-base font-bold text-deep-charcoal"
         >
           + {id.admin.addStep}
@@ -728,18 +758,19 @@ export function ExperimentForm({
               count={values.concepts.length}
               heading={id.admin.conceptTitle}
               onMove={(from, to) =>
-                set("concepts", reorder(values.concepts, from, to))
+                set("concepts", reorder(values.concepts, from, to), true)
               }
               onRemove={() =>
                 set(
                   "concepts",
                   values.concepts.filter((item) => item.key !== concept.key),
+                  true,
                 )
               }
-              onDragStart={() => setDragFrom(index)}
+              onDragStart={() => setDragFrom({ list: "concepts", index })}
               onDrop={() => {
-                if (dragFrom !== null) {
-                  set("concepts", reorder(values.concepts, dragFrom, index));
+                if (dragFrom?.list === "concepts") {
+                  set("concepts", reorder(values.concepts, dragFrom.index, index), true);
                   setDragFrom(null);
                 }
               }}
@@ -782,12 +813,19 @@ export function ExperimentForm({
                 onBlur={scheduleAutosave}
                 className={inputClass}
               />
+              <MediaPicker
+                label={id.admin.conceptImage}
+                slot="concept"
+                value={concept.media_id}
+                items={mediaItems}
+                onChange={(next) => setRowMedia("concepts", concept.key, next)}
+              />
             </RowFrame>
           ))}
         </ul>
         <button
           type="button"
-          onClick={() => set("concepts", [...values.concepts, emptyConcept()])}
+          onClick={() => set("concepts", [...values.concepts, emptyConcept()], true)}
           className="btn-playful inline-flex min-h-touch w-fit items-center rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white px-5 py-2 text-base font-bold text-deep-charcoal"
         >
           + {id.admin.addConcept}
@@ -828,30 +866,20 @@ export function ExperimentForm({
           {id.admin.previewHint}
         </p>
 
-        {/* The real component, at a real breakpoint width — not a scaled mock.
-         * `sm` is 40rem, so 24rem renders the vertical flow and 44rem renders
-         * the horizontal one, exactly as the public page would. */}
-        <div className="overflow-x-auto rounded-2xl border-[3px] border-dashed border-deep-charcoal/30 p-4">
-          <div
-            className={
-              preview === "phone"
-                ? "mx-auto w-[24rem] max-w-full"
-                : "w-[44rem] max-w-full"
-            }
-          >
-            {values.steps.length > 0 ? (
-              <ExperimentFlow
-                steps={values.steps.map((step) => ({
-                  title: step.title || "…",
-                  flow_label: step.flow_label,
-                }))}
-                tone={activeTone}
-              />
-            ) : (
-              <p className="text-sm text-deep-charcoal/60">
-                {id.admin.errStepsMin}
-              </p>
-            )}
+        <div className="min-w-0 overflow-x-auto rounded-2xl border-[3px] border-dashed border-deep-charcoal/30 p-4">
+          <div className={preview === "phone" ? "mx-auto w-[390px] max-w-full" : "mx-auto w-[704px]"}>
+            <ExperimentBody
+              field={values.field_slug}
+              hazards={values.hazards.map((entry) => ({ ...entry, id: entry.key }))}
+              materials={values.materials.map((item) => ({ ...item, id: item.key }))}
+              steps={values.steps.map((step) => ({
+                ...step, id: step.key, media: mediaById.get(step.media_id ?? "") ?? null,
+              }))}
+              concepts={values.concepts.map((concept) => ({
+                ...concept, id: concept.key, media: mediaById.get(concept.media_id ?? "") ?? null,
+              }))}
+              previewFlowOpen
+            />
           </div>
         </div>
       </section>
