@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { triviaSchema } from "../lib/trivia-validation.ts";
+
+const base = {
+  id: null,
+  expected_updated_at: null,
+  experiment_id: null,
+  prompt: "Apa yang terjadi saat es dipanaskan?",
+  explanation: "Es mencair saat dipanaskan.",
+  level: 1,
+  status: "published",
+  options: [{ label: "Mencair", is_correct: true }, { label: "Membeku", is_correct: false }],
+};
+
+test("a blank draft can be saved and completed later", () => {
+  const result = triviaSchema.safeParse({ ...base, status: "draft", prompt: "", explanation: "", options: [] });
+  assert.equal(result.success, true);
+});
+
+test("allows complete questions in both banks", () => {
+  assert.equal(triviaSchema.safeParse(base).success, true);
+  assert.equal(triviaSchema.safeParse({ ...base, experiment_id: "b035433f-5a5c-4b57-8be1-821838ac1fbd" }).success, true);
+});
+
+test("publishing needs a prompt, explanation, and two choices", () => {
+  const result = triviaSchema.safeParse({ ...base, prompt: "  ", explanation: "", options: [base.options[0]] });
+  assert.equal(result.success, false);
+  assert.deepEqual(result.error.issues.map(({ path }) => path.join(".")), ["prompt", "explanation", "options"]);
+});
+
+test("publishing rejects blank choices, duplicate labels, and invalid answer count", () => {
+  const result = triviaSchema.safeParse({
+    ...base,
+    options: [
+      { label: "Mencair", is_correct: false },
+      { label: " mencair ", is_correct: false },
+      { label: " ", is_correct: false },
+    ],
+  });
+  assert.equal(result.success, false);
+  assert.deepEqual(result.error.issues.map(({ path }) => path.join(".")), ["options.1.label", "options.2.label", "options"]);
+  assert.equal(triviaSchema.safeParse({
+    ...base,
+    options: base.options.map((option) => ({ ...option, is_correct: true })),
+  }).success, false);
+});
+
+test("updates require a revision", () => {
+  assert.equal(triviaSchema.safeParse({ ...base, id: "b035433f-5a5c-4b57-8be1-821838ac1fbd" }).success, false);
+});

@@ -6,8 +6,7 @@ import id from "@/messages/id.json";
 /**
  * The admin dashboard.
  *
- * Deliberately thin: the sign-in gate, one link, and who you are signed in as.
- * The authoring screens arrive in P1 and land under this same gate.
+ * The dashboard links to the authoring screens and shows the signed-in account.
  *
  * `requireAdmin()` is the real check — `middleware.ts` already bounced anyone
  * without the role, but a page that relies on the middleware is one matcher
@@ -33,6 +32,14 @@ export default async function AdminPage() {
               className="btn-playful flex min-h-touch items-center justify-center rounded-3xl border-[3px] border-deep-charcoal bg-science-green px-6 py-5 font-display text-xl font-extrabold text-deep-charcoal"
             >
               {id.admin.expLink}
+            </Link>
+          </li>
+          <li>
+            <Link
+              href="/admin/trivia"
+              className="btn-playful flex min-h-touch items-center justify-center rounded-3xl border-[3px] border-deep-charcoal bg-cloud-white px-6 py-5 font-display text-xl font-extrabold text-deep-charcoal"
+            >
+              {id.admin.triviaBankLink}
             </Link>
           </li>
           <li>

@@ -61,9 +61,9 @@
 | 9 | **Audience age** | **Broad, focused on pre-high-school (roughly 6–14)** | Drives reading level, tone, and makes anonymous-first auth a **requirement** rather than a preference. See §5.9. |
 | 10 | **Analytics** | **None — deliberately** | No third-party analytics, no tracking. The platform is an admin-published experiment library, not a funnel. Accept that completion rates go unmeasured. |
 | 11 | **Field colours** *(provisional)* | **Physics = Curious Blue · Chemistry = Fun Purple · Biology = Science Green** | Default adopted on your delegation; reversible until tokens are locked in P0. Never use these as text colour on light backgrounds. See §5.10. |
-| 12 | Gamification | **Deferred** | Points → cosmetics. Not decided, and not needed until P2. See §9. |
+| 12 | Gamification | **Deferred** | General trivia launches without scores, points, or rewards. See §9. |
 
-**Deferred:** trivia scope and the gamification loop — parked deliberately, each with a trigger for when it must be resolved. See §9. **Nothing in P0 depends on them.**
+**Trivia scope:** a shared general science pool for the first release. Experiment-linked play is deferred. See §9.
 
 ---
 
@@ -223,7 +223,8 @@ Kid / parent browser (mobile + desktop)
 | Route | Strategy | Why |
 |---|---|---|
 | `/`, `/fields/[field]`, `/experiments/[slug]`, `/mascot` | Static + `revalidate` (ISR) | Content changes rarely; must be fast on mobile data |
-| `/fields/[field]?tab=trivia`, `/profile`, `/badges` | Dynamic / client | Per-user state |
+| `/trivia` | Dynamic / client | Shared public questions and feedback for each answer |
+| `/profil`, `/lencana` | Dynamic / client | Future per-user state |
 | `/admin/**` | Dynamic, admin-gated, `noindex` | Authoring |
 
 Do **not** make experiment pages fully dynamic. They are your SEO surface and your performance budget's best friend. When the author hits Publish, trigger an on-demand `revalidatePath()` so the page updates instantly instead of waiting for the next revalidation window.
@@ -459,21 +460,18 @@ media             id, public_id, alt, width, height, format, bytes,
 
 **Trivia — one table, one nullable FK, both behaviours.**
 
-Your latest note says trivia lives *in each post*, which reads differently from the original brief's "general trivia, same content in every subject." Rather than force the choice now, one nullable FK covers both:
+The first playable release uses a shared pool of general science questions about physics, chemistry, and biology. The nullable experiment foreign key also supports future experiment-linked play.
 
 ```
-trivia_levels     id, level (1|2|3), label, unlock_rule
-trivia_questions  id, level, prompt, explanation_md, difficulty,
+trivia_questions  id, level (1|2|3), prompt, explanation,
                   experiment_id   -- NULL = general pool; set = this post's own trivia
-trivia_options    id, question_id, label, is_correct
+trivia_options    id, question_id, order_index, label, is_correct
 ```
 
-- `experiment_id IS NULL` → **general trivia**, shown in the Trivia tab on every field page, identical everywhere. This is the original brief's behaviour.
-- `experiment_id = <id>` → **that experiment's trivia**, shown on the experiment page.
+- `experiment_id IS NULL` → **general trivia**, shared by the Trivia tabs on all three field pages.
+- `experiment_id = <id>` → **experiment-linked trivia**, available to authors. Public play for these questions is deferred.
 
-Supporting both costs one nullable column. Guessing wrong costs a migration plus a rewrite of every trivia query. Populate whichever you actually want at MVP and leave the other empty — but build the authoring form to handle both, because it's the same form either way.
-
-**Resolve which you mean before P2**, because it changes what the field-page Trivia tab renders: the general pool, or an aggregate of that field's experiments' questions.
+The authoring tables remain admin-only. Public play reads through an RPC that returns published general prompts and choices. A separate RPC checks each selected choice and returns feedback.
 
 **Progress & gamification**
 
@@ -506,9 +504,9 @@ Indonesian at the root, English under `/en` when it exists:
 
 ```
 /                                 home
-/kimia | /fisika | /biologi       field pages  (?tab=eksperimen|trivia)
+/kimia | /fisika | /biologi       field experiment pages
 /eksperimen/[slug]                experiment detail
-/trivia                           general trivia (same content as field tabs)
+/trivia                          general trivia (?bidang=fisika|kimia|biologi keeps the field tabs visible)
 /webby                            get to know the mascot
 /tantangan/[slug]                 today's challenge
 /lencana                          badge corner
@@ -527,7 +525,7 @@ SEO: `/eksperimen/[slug]` at the root level (flat, no field prefix) is better fo
 |---|---|---|
 | **P0 — Shell** | Next.js + Tailwind, design tokens from the palette, `[locale]` routing scaffold with Indonesian at root, home, field pages, experiment detail rendered from **local seed data**, including the flowchart component. Cloudinary wired. No database. | You can demo the whole site with zero backend. Fastest way to validate the IA. |
 | **P1 — Admin dashboard** | Custom `/admin` on Supabase Postgres: experiment editor, media library, trivia editor, role enforcement. Migrate seed data in. Author publishes a real experiment end-to-end, with signed upload and mobile preview. | **The critical path.** Everything downstream depends on the author publishing. Budget the most time here. |
-| **P2 — Trivia + points** | Anonymous auth, trivia tables + editor, `award_points()` RPC, points ledger, profile page. | The genuinely risky phase now. Write tests here. |
+| **P2 — General trivia** | Shared question pool, account-free play, server-side answer feedback. | Experiment-linked play and rewards are deferred. |
 | **P3 — Gamification** | Layered-SVG mascot, cosmetics shop, equip flow, badges. | The brief's nice-to-have. Ship it last. |
 | **P4 — Polish** | English locale, teacher view, PWA. | No analytics by design (§2). |
 
@@ -537,32 +535,14 @@ SEO: `/eksperimen/[slug]` at the root level (flat, no field prefix) is better fo
 
 ---
 
-## 9. Deferred decisions
+## 9. Trivia scope and deferred features
 
-Parked deliberately — you said you'd rather decide these later, and that's fine. None of them blocks P0, so **you can start building the static shell today on seed data.** Each one carries a trigger, so parking them can't silently stall the build.
+The first public release uses a shared pool of general science questions. Kids open it from any field's Trivia tab and get a short explanation after each choice. Play is available without sign-in, scores, points, cosmetics, or tracking.
 
-| Decision | Resolve before | Why it's safe to wait | What breaks if it slips |
-|---|---|---|---|
-| **Trivia scope** — per-post questions, or one general pool surfaced on every post? | **P2** | The schema carries both via a nullable `experiment_id` (§6), and the authoring form is identical either way. | The field-page Trivia tab has nothing defined to render. |
-| **Gamification** — full points + cosmetics loop, trivia without the economy, or none at all? | **P2** | It's the last feature in the build order, sitting behind everything else. | P2's scope is undefined, so the phase can't be estimated or started. |
-| **Field colours** | Already defaulted to the brief's text (§5.10) — revisit only if you decide the mockup wins | Reversible until design tokens are locked in P0. | Nothing. The default is wired. |
-
-**The one hard rule: don't let the first two drift past P1.** Both of them define what P2 *is*, and you can't start a phase whose scope is a question mark.
-
-**If you want a single forcing function**, put them on the agenda for the moment the author publishes their first real experiment through the admin. By then you'll know how the content actually reads — how long steps run, whether trivia fits naturally inside a post — which is better information than you have today. Deciding now would be guessing.
-
-**For when you do decide — the gamification fork, in brief:**
-
-- **Full loop.** Trivia + points + ledger + cosmetics. Costs P2 and P3.
-- **Trivia without the economy.** Questions and answers, no points, no ledger, no cosmetics. Roughly a third of the work, keeps the interactive element.
-- **None.** Home → field → experiment. Ships soonest, no points-integrity risk, no mascot asset pipeline. Webby still exists as a character, just not as a dress-up system.
-
-The failure mode to avoid: building it because the first brief mentioned it, then spending two phases on something you deliberately decided not to measure.
-
-**And "no analytics" doesn't mean no visibility.** A single count query in your own admin — `select count(*) from trivia_attempts` — tells you whether anyone is playing, with no third-party tool and no tracking. Worth having whichever fork you take.
+Experiment-linked questions remain available to authors. Their player experience and any reward system can be decided in a future release. The field colours in §5.10 apply across the site.
 
 ---
 
 ## 10. One-paragraph summary
 
-SpiderWeb is a Next.js + Supabase science site for kids, in Indonesian, modelled on PhET but reduced to three fields (Physics, Chemistry, Biology). Each field page shows an intro plus two tabs: Experiments and Trivia. Experiments have a fixed content shape — Title → Hook → Materials → Steps → Concepts — where Steps render as a **simple flowchart plus a numbered list**, with the flowchart derived automatically from the step rows rather than authored. That removes the interactive-experiment subsystem entirely: no canvas components, no iframes, no per-sim licensing, no touch-interaction layout problem, and no new fields for the author beyond an optional short node label. Supabase is the system of record for auth, content, progress, points, and every image reference; Cloudinary stores image bytes only, and Supabase holds the **`public_id`** while delivery URLs are built at render time. Authoring is a **custom admin-only dashboard** inside the same Next.js app, and it is the **only upload surface in the product** — structured repeatable forms (never markdown), signed direct-to-Cloudinary uploads, drag-to-reorder, a live flowchart preview, and draft → preview → publish. Admin access is a role in `app_metadata`, enforced in middleware, Server Actions, and RLS — never a flag on a user-readable table. Indonesian is primary, so the `[locale]` routing scaffold goes in at P0 even though English ships later. Targets are mobile and desktop, and the audience is pre-high-school kids (roughly 6–14) — which makes anonymous-first auth a **requirement rather than a preference**, since an under-13 audience means collecting any PII at all would trigger parental-consent flows. Field colours follow the brief's text (Physics blue, Chemistry purple, Biology green), but are never used as text on light backgrounds, and every field carries a distinct icon so colour is never the only signal. Family friendly is enforced through engineering: anonymous-first auth with no PII, no ads, no trackers, **no analytics at all**, no third-party embeds, no image analysis, no user-generated content, and a publish gate. The remaining risks are narrower than before — the authoring UX itself, the mobile experiment layout, and making points server-authoritative through a Postgres RPC and a ledger *if the gamification survives*. Two questions still sit open: whether trivia is per-post or a general pool, and whether the points-and-cosmetics loop earns its cost now that nothing is measured. Build the static shell first, on seed data, with no database at all — then build the admin, because everything downstream depends on the author being able to publish.
+SpiderWeb is a Next.js + Supabase science site for kids, in Indonesian, modelled on PhET but reduced to three fields (Physics, Chemistry, Biology). Each field page shows an intro plus two tabs: Experiments and Trivia. Experiments have a fixed content shape — Title → Hook → Materials → Steps → Concepts — where Steps render as a **simple flowchart plus a numbered list**, with the flowchart derived automatically from the step rows rather than authored. That removes the interactive-experiment subsystem entirely: no canvas components, no iframes, no per-sim licensing, no touch-interaction layout problem, and no new fields for the author beyond an optional short node label. Supabase is the system of record for auth, content, progress, points, and every image reference; Cloudinary stores image bytes only, and Supabase holds the **`public_id`** while delivery URLs are built at render time. Authoring is a **custom admin-only dashboard** inside the same Next.js app, and it is the **only upload surface in the product** — structured repeatable forms (never markdown), signed direct-to-Cloudinary uploads, drag-to-reorder, a live flowchart preview, and draft → preview → publish. Admin access is a role in `app_metadata`, enforced in middleware, Server Actions, and RLS — never a flag on a user-readable table. Indonesian is primary, so the `[locale]` routing scaffold goes in at P0 even though English ships later. Targets are mobile and desktop, and the audience is pre-high-school kids (roughly 6–14) — which makes anonymous-first auth a **requirement rather than a preference**, since an under-13 audience means collecting any PII at all would trigger parental-consent flows. Field colours follow the brief's text (Physics blue, Chemistry purple, Biology green), but are never used as text on light backgrounds, and every field carries a distinct icon so colour is never the only signal. Family friendly is enforced through engineering: anonymous-first auth with no PII, no ads, no trackers, **no analytics at all**, no third-party embeds, no image analysis, no user-generated content, and a publish gate. The remaining risks are narrower than before — the authoring UX itself, the mobile experiment layout, and making points server-authoritative through a Postgres RPC and a ledger *if the gamification survives*. The first playable trivia release uses a shared general science pool. Experiment-linked play and rewards are deferred. Build the static shell first, on seed data, with no database at all — then build the admin, because everything downstream depends on the author being able to publish.

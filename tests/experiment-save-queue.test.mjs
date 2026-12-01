@@ -37,3 +37,14 @@ test("disposing a form cancels pending autosave", async () => {
   await wait(10);
   deepEqual(saves, []);
 });
+
+test("flushing a pending draft waits for the save without another timer", async () => {
+  const saves = [];
+  const queue = createExperimentSaveQueue(async (status, automatic) => {
+    saves.push({ status, automatic });
+  }, 1);
+  queue.schedule();
+  await queue.flushDraft();
+  await wait(10);
+  deepEqual(saves, [{ status: "draft", automatic: true }]);
+});

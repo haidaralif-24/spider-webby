@@ -159,8 +159,8 @@ Field colours are fixed. Use them via Tailwind theme tokens, never as inline hex
 | Phase | Scope | Status |
 |---|---|---|
 | **P0 — Shell** | Routing scaffold with `[locale]`, design tokens, home, field pages, experiment detail, **`<ExperimentFlow>`**, rendered from **local seed data**. Cloudinary wired. **No database.** | ✅ built (content has since moved to Supabase in P1) |
-| **P1 — Admin dashboard** | Custom `/admin` on Supabase Postgres. Experiment editor, media library, trivia editor, role enforcement. Migrate seed data in. | **← in progress** (editor + media + auth built; trivia editor not yet) |
-| **P2 — Trivia + points** | Anonymous auth, trivia engine, `award_points()` RPC, ledger, profile. *(Scope depends on deferred decisions — see §6.)* | |
+| **P1 — Admin dashboard** | Custom `/admin` on Supabase Postgres. Experiment editor, media library, trivia editor, role enforcement. Migrate seed data in. | Authoring implemented. |
+| **P2 — General trivia** | Account-free play from the field tabs. Published general questions, checked answers, and short explanations. | |
 | **P3 — Gamification** | Layered-SVG mascot, cosmetics, badges. | |
 | **P4 — Polish** | English locale, teacher view, PWA. | |
 
@@ -171,17 +171,11 @@ Field colours are fixed. Use them via Tailwind theme tokens, never as inline hex
 
 ---
 
-## 6. Deferred decisions — do not decide these
+## 6. Trivia decisions and deferred features
 
-These are parked deliberately. **If a task requires one of them, stop and ask. Do not invent an answer.**
+The first playable release uses one general pool shared across Physics, Chemistry, and Biology. The authoring form supports both general and experiment-linked questions through nullable `trivia_questions.experiment_id`.
 
-| Decision | Resolve before | How to avoid committing to an answer |
-|---|---|---|
-| **Trivia scope** — per-post questions vs one general pool surfaced everywhere | P2 | The schema carries both: `trivia_questions.experiment_id` is **nullable**. `NULL` = general pool, set = that post's trivia. Build the authoring form to handle both. |
-| **Gamification** — full points + cosmetics loop / trivia without the economy / none at all | P2 | Do not build any of it before P2. Do not add a `points_ledger`, cosmetics table, or mascot layering system in P0 or P1. |
-| **Field colours** | Already defaulted to the brief's text; reversible until tokens lock in P0 | Use the tokens in §4.8. Do not hardcode hex values that would be painful to change. |
-
-**Hard rule: the first two must not drift past P1**, because they define what P2 *is*.
+Scores, points, cosmetics, and public play for experiment-linked questions are deferred. Ask before adding any of them. Use the field colours in §4.8.
 
 ---
 

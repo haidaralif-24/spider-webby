@@ -95,7 +95,7 @@ export async function deleteExperiment(experimentId: string) {
   if (!parsed.success) return { ok: false };
 
   const supabase = await createClient();
-  /* Children go with it: every child table declares `on delete cascade`. */
+  /* Ordered experiment content cascades. Linked trivia needs explicit reassignment or removal. */
   const { data: deleted, error } = await supabase
     .from("experiments")
     .delete()
@@ -103,6 +103,9 @@ export async function deleteExperiment(experimentId: string) {
     .select("status, slug, field_slug")
     .single();
 
+  if (error?.code === "23503" && error.message.includes("trivia_questions_experiment_id_fkey")) {
+    return { ok: false, error: id.admin.triviaValidation.deleteLinkedExperiment };
+  }
   if (error || !deleted) return { ok: false };
   if (deleted.status === "published") {
     revalidatePath("/");

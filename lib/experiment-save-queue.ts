@@ -26,6 +26,10 @@ export function createExperimentSaveQueue(
       cancel();
       timer = setTimeout(() => { void enqueue("draft", true); }, delay);
     },
+    flushDraft() {
+      cancel();
+      return enqueue("draft", true);
+    },
     manual(status: Status) {
       cancel();
       return enqueue(status, false);

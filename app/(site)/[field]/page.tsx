@@ -22,7 +22,6 @@ import { getExperiments, getField, getFieldSlugs } from "@/lib/content";
  * `dynamicParams = false` means anything that is not one of those three slugs
  * 404s instead of being rendered on demand.
  *
- * The Trivia tab is P2 work and is not a link yet — see `FieldTabs`.
  */
 
 type FieldPageProps = { params: Promise<{ field: string }> };
@@ -60,7 +59,7 @@ export default async function FieldPage({ params }: FieldPageProps) {
     <>
       <FieldHero field={found} />
       <div className="pt-10">
-        <FieldTabs />
+        <FieldTabs field={found.slug} active="experiment" />
       </div>
       <ExperimentGrid field={found.slug} experiments={experiments} />
     </>
