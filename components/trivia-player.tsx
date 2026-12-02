@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { checkTriviaAnswer } from "@/app/(site)/trivia/actions";
+import { FieldIcon } from "@/components/field-icon";
+import { FIELD_THEME } from "@/lib/field-theme";
 import type { PublicTriviaQuestion, TriviaFeedback } from "@/lib/public-trivia";
 import id from "@/messages/id.json";
 
@@ -13,6 +15,7 @@ export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] 
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const question = questions[index];
+  const field = question?.field_slug;
 
   useEffect(() => {
     if (moved.current) heading.current?.focus();
@@ -25,6 +28,12 @@ export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] 
 
   return (
     <div className="mt-7 rounded-3xl border-[3px] border-deep-charcoal bg-cloud-white p-5 sm:p-8">
+      {field && (
+        <p className={`mb-3 inline-flex items-center gap-2 rounded-full border-2 border-deep-charcoal px-3 py-1 text-sm font-bold ${FIELD_THEME[field].fill}`}>
+          <FieldIcon field={field} className="size-4" />
+          {id.field[field]}
+        </p>
+      )}
       <h2 ref={heading} id="trivia-question" tabIndex={-1} className="text-2xl font-extrabold">
         {question?.prompt ?? copy.finished}
       </h2>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { z } from "zod";
 import { FieldTabs } from "@/components/field-tabs";
 import { TriviaPlayer } from "@/components/trivia-player";
-import { isFieldSlug } from "@/lib/content";
+import { getFieldSlugs, isFieldSlug } from "@/lib/content";
 import { createPublicClient } from "@/lib/supabase/public";
 import id from "@/messages/id.json";
 
@@ -17,6 +17,7 @@ export const dynamic = "force-dynamic";
 const questionListSchema = z.array(z.object({
   id: z.uuid(),
   prompt: z.string(),
+  field_slug: z.enum(getFieldSlugs()).nullish(),
   options: z.array(z.object({ id: z.uuid(), label: z.string() })),
 }));
 
