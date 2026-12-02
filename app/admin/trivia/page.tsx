@@ -120,6 +120,7 @@ export default async function AdminTriviaPage({ searchParams }: { searchParams: 
                     >
                       <span className="block break-words font-bold">{row.prompt || copy.untitled}</span>
                       <span className="block text-sm">
+                        {row.field_slug && <>{id.field[row.field_slug]} · </>}
                         {id.triviaPlay.difficulties[row.level]} · {row.status === "draft" ? id.admin.statusDraft : id.admin.statusPublished}
                       </span>
                     </Link>

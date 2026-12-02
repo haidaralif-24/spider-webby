@@ -11,6 +11,7 @@ type TriviaStatus = TriviaInput["status"];
 export type TriviaSummary = {
   id: string;
   experiment_id: string | null;
+  field_slug: NonNullable<TriviaInput["field_slug"]> | null;
   prompt: string;
   level: TriviaLevel;
   status: TriviaStatus;
@@ -29,7 +30,7 @@ export type TriviaSaveResult = {
 };
 
 const copy = id.admin.triviaValidation;
-const summaryFields = "id, experiment_id, prompt, level, status, updated_at, published_at";
+const summaryFields = "id, experiment_id, field_slug, prompt, level, status, updated_at, published_at";
 const idSchema = z.uuid();
 const filterSchema = z.object({
   experimentId: idSchema.nullable().optional(),

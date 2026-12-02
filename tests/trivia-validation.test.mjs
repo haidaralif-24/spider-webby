@@ -23,6 +23,14 @@ test("allows complete questions in both banks", () => {
   assert.equal(triviaSchema.safeParse({ ...base, experiment_id: "b035433f-5a5c-4b57-8be1-821838ac1fbd" }).success, true);
 });
 
+test("accepts known subject tags and supports older authoring payloads", () => {
+  for (const field_slug of ["fisika", "kimia", "biologi", null]) {
+    assert.equal(triviaSchema.parse({ ...base, field_slug }).field_slug, field_slug);
+  }
+  assert.equal(triviaSchema.parse(base).field_slug, undefined);
+  assert.equal(triviaSchema.safeParse({ ...base, field_slug: "Fisika" }).success, false);
+});
+
 test("publishing needs a prompt, explanation, and two choices", () => {
   const result = triviaSchema.safeParse({ ...base, prompt: "  ", explanation: "", options: [base.options[0]] });
   assert.equal(result.success, false);

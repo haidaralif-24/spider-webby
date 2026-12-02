@@ -46,4 +46,37 @@ begin
 end;
 $$;
 
+set local role authenticated;
+set local request.jwt.claims = '{"app_metadata":{"role":"admin"}}';
+
+do $$
+declare
+  question_id uuid;
+  revision timestamptz;
+  payload jsonb := '{"prompt":"Subject change","explanation":"Feedback","level":2,"options":[{"label":"Yes","is_correct":true},{"label":"No","is_correct":false}]}'::jsonb;
+begin
+  select saved.id, saved.updated_at into strict question_id, revision
+    from public.save_trivia(payload || '{"status":"draft","field_slug":"fisika"}') saved;
+  assert (select q.field_slug = 'fisika' from public.trivia_questions q where q.id = question_id);
+  assert not exists (select from public.list_general_trivia() q where q.id = question_id);
+
+  payload := payload || jsonb_build_object('id', question_id, 'status', 'published');
+  select saved.updated_at into strict revision
+    from public.save_trivia(payload || jsonb_build_object('expected_updated_at', revision)) saved;
+  assert exists (select from public.list_general_trivia() q where q.id = question_id and q.field_slug = 'fisika');
+
+  select saved.updated_at into strict revision
+    from public.save_trivia(payload || jsonb_build_object('expected_updated_at', revision, 'field_slug', 'kimia')) saved;
+  assert not exists (select from public.list_general_trivia() q where q.id = question_id and q.field_slug = 'fisika');
+  assert exists (select from public.list_general_trivia() q where q.id = question_id and q.field_slug = 'kimia');
+
+  perform public.save_trivia(payload || jsonb_build_object(
+    'expected_updated_at', revision, 'field_slug', 'kimia',
+    'experiment_id', '43a97457-c932-47c4-a60f-4bcc671978a5'
+  ));
+  assert (select q.field_slug is null from public.trivia_questions q where q.id = question_id);
+  assert not exists (select from public.list_general_trivia() q where q.id = question_id);
+end;
+$$;
+
 rollback;

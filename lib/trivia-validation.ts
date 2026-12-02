@@ -5,6 +5,7 @@ const copy = id.admin.triviaValidation;
 const invalid = { error: id.admin.formInvalid };
 
 export const triviaLevels = [1, 2, 3] as const;
+export const triviaSubjects = z.enum(["fisika", "kimia", "biologi"] satisfies (keyof typeof id.field)[]);
 export const triviaLimits = { prompt: 250, explanation: 1000, label: 120, options: 8 } as const;
 
 export const triviaRevisionSchema = z.iso.datetime({ ...invalid, offset: true });
@@ -14,6 +15,7 @@ export const triviaSchema = z.object({
   import_key: z.string(invalid).regex(/^[a-f0-9]{64}$/, invalid).optional(),
   expected_updated_at: triviaRevisionSchema.nullable(),
   experiment_id: z.uuid(invalid).nullable(),
+  field_slug: triviaSubjects.nullable().optional(),
   prompt: z.string(invalid).trim().max(triviaLimits.prompt, copy.maxLength),
   explanation: z.string(invalid).trim().max(triviaLimits.explanation, copy.maxLength),
   level: z.literal(triviaLevels, invalid),

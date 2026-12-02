@@ -5,11 +5,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { deleteTrivia, saveTrivia, type TriviaRecord, type TriviaSaveResult } from "@/app/admin/trivia/actions";
 import { AdminBackLink } from "@/components/admin/admin-back-link";
 import { createExperimentSaveQueue } from "@/lib/experiment-save-queue";
-import { triviaLevels, triviaLimits, type TriviaInput } from "@/lib/trivia-validation";
+import { triviaLevels, triviaLimits, triviaSubjects, type TriviaInput } from "@/lib/trivia-validation";
 import id from "@/messages/id.json";
 
 type Option = TriviaInput["options"][number] & { key: string };
 type EditorValues = Pick<TriviaInput, "experiment_id" | "prompt" | "explanation" | "level"> & {
+  field_slug: TriviaRecord["field_slug"];
   options: Option[];
 };
 type Status = TriviaInput["status"];
@@ -32,6 +33,7 @@ function questionPath(experimentId: string | null, questionId: string) {
 function initialValues(initial: TriviaRecord | null, experimentId: string | null): EditorValues {
   return {
     experiment_id: initial ? initial.experiment_id : experimentId,
+    field_slug: initial?.field_slug ?? null,
     prompt: initial?.prompt ?? "",
     explanation: initial?.explanation ?? "",
     level: initial?.level ?? 1,
@@ -98,6 +100,7 @@ export function TriviaEditor({
       try {
         const response = await saveTrivia({
           ...snapshot,
+          field_slug: snapshot.experiment_id ? null : snapshot.field_slug,
           id: existing.id,
           expected_updated_at: existing.revision,
           status,
@@ -203,6 +206,7 @@ export function TriviaEditor({
   const promptId = `${inputPrefix}-prompt`;
   const explanationId = `${inputPrefix}-explanation`;
   const scopeId = `${inputPrefix}-scope`;
+  const subjectId = `${inputPrefix}-subject`;
   const optionsId = `${inputPrefix}-options`;
   const optionGroupError = fieldError("options");
 
@@ -252,6 +256,28 @@ export function TriviaEditor({
               </select>
             </label>
           </div>
+
+          {values.experiment_id === null && (
+            <label className="grid gap-1 font-semibold">
+              {copy.subject}
+              <select
+                {...issueAttributes(subjectId, fieldError("field_slug"))}
+                id={subjectId}
+                className={field}
+                value={values.field_slug ?? ""}
+                onChange={(event) => {
+                  const subject = triviaSubjects.safeParse(event.target.value);
+                  update("field_slug", subject.success ? subject.data : null);
+                }}
+              >
+                <option value="">{copy.mixedOnly}</option>
+                {triviaSubjects.options.map((subject) => (
+                  <option key={subject} value={subject}>{id.field[subject]}</option>
+                ))}
+              </select>
+              <FieldIssue text={fieldError("field_slug")} inputId={subjectId} />
+            </label>
+          )}
 
           <div className="grid gap-1">
             <label className="font-semibold" htmlFor={promptId}>{copy.prompt}</label>

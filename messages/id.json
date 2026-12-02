@@ -40,6 +40,8 @@
       "title": "Bank soal",
       "generalBank": "Bank soal umum",
       "scope": "Bank soal tujuan",
+      "subject": "Bidang",
+      "mixedOnly": "Hanya di Campuran",
       "filter": "Terapkan filter",
       "allStatuses": "Semua status",
       "allLevels": "Semua tingkat",
@@ -356,6 +358,9 @@
   },
   "triviaPlay": {
     "title": "Trivia",
+    "pickMode": "Mau main yang mana?",
+    "mixed": "Campuran",
+    "backToModes": "Pilih trivia lain",
     "difficulties": {
       "1": "Mudah",
       "2": "Sedang",
