@@ -12,9 +12,7 @@ import { FIELD_THEME } from "@/lib/field-theme";
  * `.pill-nav__item` in globals.css for how that is done without GSAP, and why
  * the pill grows per item rather than sliding between them.
  *
- * The nav is contextual: the home page shows its own sections, and a field page
- * shows the other subjects. See `SiteNav` for which set is chosen and how each
- * one decides what is current.
+ * Home and field pages show all subjects. Other pages link to the field chooser.
  *
  * Sticky, so the nav and the way home are always reachable. Frosted rather than
  * bordered: a hard rule across the top would fight the gradient the hero fades
@@ -22,7 +20,7 @@ import { FIELD_THEME } from "@/lib/field-theme";
  */
 
 /** Home and its field chooser. */
-const HOME_ITEMS: readonly NavItem[] = [
+const COMPACT_ITEMS: readonly NavItem[] = [
   { href: "/", label: id.nav.home, delay: "[--reveal-delay:80ms]" },
   { href: "#bidang", label: id.nav.fields, delay: "[--reveal-delay:130ms]" },
 ];
@@ -76,7 +74,7 @@ export function SiteHeader() {
 
         <SiteNav
           label={id.nav.label}
-          homeItems={HOME_ITEMS}
+          compactItems={COMPACT_ITEMS}
           fieldItems={FIELD_ITEMS}
         />
       </div>

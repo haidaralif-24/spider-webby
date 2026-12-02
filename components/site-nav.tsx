@@ -2,41 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, type MouseEvent } from "react";
 import { usePageTransition } from "@/components/page-transition";
-
-/**
- * The pill navigation.
- *
- * Two sets of items, chosen by where you are:
- *
- * - **Home** — Beranda · Bidang. Bidang opens the home page's field chooser.
- * - **A field page** — Beranda · Fisika · Kimia · Biologi. Once you are inside a
- *   subject, the useful navigation is the other subjects, not sections of a page
- *   you have left.
- *
- * The active item comes from two different places, because the two sets are two
- * different kinds of link:
- *
- * - Route items match `usePathname()`. A string comparison.
- * - Section items are tracked by a scroll position, because "which part of this
- *   page am I looking at" is not knowable from the URL.
- *
- * And the click decides how the page changes: entering a subject from somewhere
- * that is not a subject gets the iris, moving between subjects gets a slide in
- * the direction of travel. See `components/page-transition.tsx`.
- *
- * `"use client"` is for the pathname, the section tracking, the transition and
- * the reload scroll reset — and nothing else. Every visual lives in CSS.
- */
-
-/**
- * How far down the viewport a section's top has to be before it counts as the
- * one you are reading. The sticky header is ~74px, and anchored sections land at
- * `scroll-mt-24` (96px), so anything above 140 marks the section you just
- * navigated to.
- */
-const ACTIVE_LINE_PX = 140;
 
 export type NavItem = {
   href: string;
@@ -52,13 +19,13 @@ export type NavItem = {
 type SiteNavProps = {
   /** Accessible name for the `<nav>` landmark. */
   label: string;
-  /** Shown on the home page: one route plus in-page sections. */
-  homeItems: readonly NavItem[];
-  /** Shown on a field page: the route home plus the three field routes. */
+  /** Home and the field chooser links for other pages. */
+  compactItems: readonly NavItem[];
+  /** The home and subject links shown on home and field pages. */
   fieldItems: readonly NavItem[];
 };
 
-export function SiteNav({ label, homeItems, fieldItems }: SiteNavProps) {
+export function SiteNav({ label, compactItems, fieldItems }: SiteNavProps) {
   const pathname = usePathname();
   const transition = usePageTransition();
 
@@ -66,9 +33,8 @@ export function SiteNav({ label, homeItems, fieldItems }: SiteNavProps) {
     (item) => item.tint && item.href === pathname,
   );
   const onFieldPage = currentFieldIndex >= 0;
-  const items = onFieldPage ? fieldItems : homeItems;
-
-  const [sectionHref, setSectionHref] = useState<string | null>(null);
+  const showSubjects = pathname === "/" || onFieldPage;
+  const items = showSubjects ? fieldItems : compactItems;
 
   /**
    * A refresh should land at the top of the page.
@@ -99,79 +65,6 @@ export function SiteNav({ label, homeItems, fieldItems }: SiteNavProps) {
     }
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
-
-  /**
-   * Mark Bidang when the field chooser reaches the header or when the page
-   * reaches the bottom before the chooser can scroll that far.
-   */
-  useEffect(() => {
-    const sections = homeItems
-      .filter((item) => item.href.startsWith("#"))
-      .flatMap((item) => {
-        const el = document.getElementById(item.href.slice(1));
-        return el ? [{ href: item.href, el }] : [];
-      });
-
-    /* Nothing to observe on this route. Deliberately no `setSectionHref(null)`
-     * here: a synchronous setState in an effect body cascades a render, and
-     * `homeActive` below already refuses to read the stored value anywhere but
-     * the home page — so a stale section cannot leak onto a field page or a
-     * 404. */
-    if (sections.length === 0) return;
-
-    let frame = 0;
-
-    const update = () => {
-      frame = 0;
-
-      const line = window.scrollY + ACTIVE_LINE_PX;
-      let next: string | null = null;
-      for (const section of sections) {
-        const top = section.el.getBoundingClientRect().top + window.scrollY;
-        if (top <= line) next = section.href;
-      }
-
-      /* A short page can run out of scroll before the last section reaches the
-       * line, so being at the bottom means the last section. Guarded on the page
-       * actually being scrollable, or a tall desktop viewport would mark the
-       * last section from the very top. */
-      const doc = document.documentElement;
-      const scrollable = doc.scrollHeight > window.innerHeight + 4;
-      if (
-        scrollable &&
-        window.scrollY + window.innerHeight >= doc.scrollHeight - 4
-      ) {
-        next = sections[sections.length - 1].href;
-      }
-
-      setSectionHref((previous) => (previous === next ? previous : next));
-    };
-
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
-
-    return () => {
-      if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, [homeItems, pathname]);
-
-  /**
-   * Only the home page has sections, so only the home page may be marked from
-   * one — "Beranda" is current at the top, a section takes over once you scroll
-   * to it. Anywhere else nothing is current, which is correct: a reader on a
-   * field page or a 404 is not on a home-page section, and marking one would be
-   * a lie.
-   */
-  const homeHref = homeItems[0]?.href ?? "";
-  const homeActive = pathname === homeHref ? (sectionHref ?? homeHref) : "";
-  const active = onFieldPage ? pathname : homeActive;
 
   /**
    * The click decides the transition.
@@ -213,32 +106,18 @@ export function SiteNav({ label, homeItems, fieldItems }: SiteNavProps) {
       <ul className="flex items-center gap-1 rounded-full border-[3px] border-deep-charcoal bg-lab-mist p-1">
         {items.map((item) => {
           const className = `pill-nav__item reveal ${item.delay} px-2.5 text-xs sm:px-4 sm:text-sm`;
-          const inner = <span>{item.label}</span>;
-          const current = active === item.href;
           const isSection = item.href.startsWith("#");
-
           return (
             <li key={item.href}>
-              {!isSection || pathname !== homeHref ? (
-                <Link
-                  href={isSection ? `${homeHref}${item.href}` : item.href}
-                  data-page-wipe={isSection || item.href === homeHref ? "backward" : undefined}
-                  aria-current={current ? "page" : undefined}
-                  className={className}
-                  onClick={(event) => go(item, event)}
-                >
-                  {inner}
-                </Link>
-              ) : (
-                <a
-                  href={item.href}
-                  data-page-jump=""
-                  aria-current={current ? "page" : undefined}
-                  className={className}
-                >
-                  {inner}
-                </a>
-              )}
+              <Link
+                href={isSection ? `/${item.href}` : item.href}
+                data-page-wipe={isSection || item.href === "/" ? "backward" : undefined}
+                aria-current={item.href === pathname ? "page" : undefined}
+                className={className}
+                onClick={(event) => go(item, event)}
+              >
+                <span>{item.label}</span>
+              </Link>
             </li>
           );
         })}

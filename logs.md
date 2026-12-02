@@ -3,6 +3,7 @@
 ## 2026-12-02 — Trivia modes
 
 - **COBA Trivia** opens four choices. **Campuran** uses the shared pool. **Fisika**, **Kimia**, and **Biologi** use the matching subject tag. All four use the same quiz player and server-side grading.
+- Beranda and the subject pages show **Beranda**, **Fisika**, **Kimia**, and **Biologi** in the navbar. Trivia keeps its **Beranda** and **Bidang** links.
 - Admins can change the subject on general questions. Questions marked **Hanya di Campuran** appear in the mixed quiz. Drafts and experiment-linked questions stay out of public play.
 - Applied the difficulty migration to the configured Supabase project. Each subject has two easy, one medium, and one hard starter question.
 - Accounts and rewards remain future work. The completion rule, where to display completion, and which actions qualify for rewards are open.
