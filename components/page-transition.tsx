@@ -13,7 +13,7 @@ import {
 } from "react";
 
 /**
- * Page transitions between the field pages.
+ * Page transitions between the field pages, trivia and home.
  *
  * Two shapes, because the two journeys are different:
  *
@@ -22,9 +22,8 @@ import {
  *   in the middle, the page swaps behind the solid colour, then the hole opens
  *   and the subject is there. It is the cartoon reveal, and it is the site's way
  *   of saying "you are entering Physics now".
- * - **Slide** — moving between subjects from the navbar. The curtain enters from
- *   the side you are travelling towards and leaves out the other, so the motion
- *   matches the direction of the nav item you clicked.
+ * - **Slide** — switching tabs, returning home, or moving between subjects.
+ *   The curtain moves in the direction of travel.
  *
  * Not the View Transitions API, deliberately. That API needs the router to
  * commit the new document inside `startViewTransition`, and with the App Router
@@ -38,9 +37,8 @@ import {
  * That is the whole point of the request, and `prefers-reduced-motion` skips it
  * entirely.
  *
- * The nav must use `next/link`, not `<a>`. A plain anchor is a full document
- * load: the overlay would be torn down mid-animation and the user would watch a
- * white flash instead.
+ * Marked links can be rendered on the server. The provider handles navigation
+ * after covering the page and the link remains usable before hydration.
  */
 
 export type TransitionMode = "iris" | "slide";
@@ -119,9 +117,7 @@ export function TransitionProvider({ children }: { children: ReactNode }) {
       phase.current = "cover";
       setState({ phase: "cover", mode, tint, direction });
 
-      /* Navigate once the screen is covered, so the swap happens where nobody
-       * can see it. The route change is what opens the hole again — see the
-       * effect below. */
+      // Move to the destination while the screen is covered.
       timers.current.push(
         window.setTimeout(() => router.push(href), COVER_MS),
         window.setTimeout(settle, BAILOUT_MS),
@@ -130,26 +126,60 @@ export function TransitionProvider({ children }: { children: ReactNode }) {
     [clearTimers, router, settle],
   );
 
-  /* The route has changed while we are covered: open back up. The short delay
-   * lets the new page paint once behind the opaque cover first, so the reveal
-   * uncovers a finished page rather than a blank one. */
+  useEffect(() => {
+    function followMarkedLink(event: MouseEvent) {
+      if (
+        event.defaultPrevented || event.button !== 0 || event.metaKey ||
+        event.ctrlKey || event.shiftKey || event.altKey ||
+        !(event.target instanceof Element)
+      ) return;
+
+      const link = event.target.closest<HTMLAnchorElement>("a[data-page-wipe], a[data-page-jump]");
+      if (
+        !link ||
+        (link.target && link.target !== "_self") || link.hasAttribute("download") ||
+        link.origin !== window.location.origin
+      ) return;
+
+      if (link.hasAttribute("data-page-jump") && link.pathname === pathname &&
+        link.search === window.location.search && link.hash) {
+        const target = document.getElementById(link.hash.slice(1));
+        if (!target) return;
+        event.preventDefault();
+        if (window.location.hash !== link.hash) window.history.pushState(null, "", link.hash);
+        target.scrollIntoView({ behavior: "instant" });
+        return;
+      }
+
+      const direction = link.dataset.pageWipe;
+      if (link.pathname === pathname || (direction !== "forward" && direction !== "backward")) return;
+
+      event.preventDefault();
+      navigate({
+        href: link.pathname + link.search + link.hash,
+        mode: link.dataset.pageWipeMode === "iris" ? "iris" : "slide",
+        tint: link.dataset.pageWipeTint ?? "var(--color-discovery-yellow)",
+        direction,
+      });
+    }
+
+    // Handle marked links before Next Link starts its normal navigation.
+    document.addEventListener("click", followMarkedLink, true);
+    return () => document.removeEventListener("click", followMarkedLink, true);
+  }, [navigate, pathname]);
+
+  // Let the new route paint once behind the cover before opening it.
   useEffect(() => {
     if (phase.current !== "cover") return;
 
     const openTimer = window.setTimeout(() => {
       phase.current = "reveal";
       setState((previous) => ({ ...previous, phase: "reveal" }));
-
-      timers.current.push(
-        window.setTimeout(() => {
-          phase.current = "idle";
-          setState((previous) => ({ ...previous, phase: "idle" }));
-        }, REVEAL_MS),
-      );
+      timers.current.push(window.setTimeout(settle, REVEAL_MS));
     }, 60);
 
     return () => window.clearTimeout(openTimer);
-  }, [pathname]);
+  }, [pathname, settle]);
 
   useEffect(() => clearTimers, [clearTimers]);
 

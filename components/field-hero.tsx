@@ -48,6 +48,7 @@ export function FieldHero({ field }: { field: Field }) {
            * the chrome for the way out. */}
           <Link
             href="/"
+            data-page-wipe="backward"
             className="btn-playful reveal mb-5 inline-flex min-h-touch items-center gap-2 rounded-full border-[3px] border-deep-charcoal bg-cloud-white px-4 py-2 text-sm font-bold text-deep-charcoal [--reveal-delay:20ms]"
           >
             <svg
@@ -91,6 +92,7 @@ export function FieldHero({ field }: { field: Field }) {
 
           <a
             href="#eksperimen"
+            data-page-jump=""
             className="btn-playful reveal mt-7 inline-flex min-h-touch items-center justify-center rounded-2xl border-[3px] border-deep-charcoal bg-science-green px-6 py-3 text-lg font-bold text-deep-charcoal [--reveal-delay:260ms]"
           >
             {id.fieldPage.cta}

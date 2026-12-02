@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { saveExperiment, type SaveResult } from "@/app/admin/eksperimen/actions";
+import { AdminBackLink } from "@/components/admin/admin-back-link";
 import { BatchMediaAssignment } from "@/components/admin/batch-media-assignment";
 import { BatchEntry } from "@/components/admin/batch-entry";
 import { batchLimits, type BatchRows, type BatchSection } from "@/lib/admin-batch";
@@ -218,6 +220,7 @@ export function ExperimentForm({
   mediaItems: readonly MediaItem[];
   accountEmail: string | null;
 }) {
+  const router = useRouter();
   const [values, setValues] = useState<ExperimentFormValues>(initial);
   const [status, setStatus] = useState(initial.status);
   const [busy, setBusy] = useState(false);
@@ -242,6 +245,7 @@ export function ExperimentForm({
   const statusRef = useRef(initial.status);
   const revisionRef = useRef(initial.updated_at);
   const mounted = useRef(true);
+  const leaving = useRef(false);
   const queue = useRef<ReturnType<typeof createExperimentSaveQueue> | null>(null);
 
   useEffect(() => {
@@ -289,6 +293,23 @@ export function ExperimentForm({
   const scheduleAutosave = useCallback(() => {
     if (statusRef.current === "draft" && valuesRef.current !== savedValues.current) queue.current?.schedule();
   }, []);
+
+  const listHref = "/admin/eksperimen";
+
+  async function saveAndReturn() {
+    const saves = queue.current;
+    if (!saves || leaving.current) return;
+    leaving.current = true;
+    try {
+      await saves.flushDraft();
+      if (mounted.current && (valuesRef.current === savedValues.current ||
+        window.confirm(id.admin.discardUnsaved))) {
+        router.push(listHref);
+      }
+    } finally {
+      leaving.current = false;
+    }
+  }
 
   const updateValues = useCallback((
     patch: Partial<ExperimentFormValues>,
@@ -433,6 +454,16 @@ export function ExperimentForm({
       {/* ---- Action bar ------------------------------------------------- */}
       <div className="sticky top-0 z-20 -mx-4 border-b-[3px] border-deep-charcoal bg-cloud-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
+          <AdminBackLink
+            href={listHref}
+            onNavigate={(event) => {
+              if (valuesRef.current === savedValues.current) return;
+              event.preventDefault();
+              void saveAndReturn();
+            }}
+          >
+            {id.admin.backToExperiments}
+          </AdminBackLink>
           <span className="inline-flex items-center rounded-full border-[3px] border-deep-charcoal bg-lab-mist px-3 py-1 text-sm font-bold text-deep-charcoal">
             {status === "published" ? id.admin.statusPublished : id.admin.statusDraft}
           </span>

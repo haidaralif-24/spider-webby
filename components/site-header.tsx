@@ -70,6 +70,7 @@ export function SiteHeader() {
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
         <Link
           href="/"
+          data-page-wipe="backward"
           className="reveal inline-flex min-h-touch shrink-0 items-center gap-2"
         >
           <WebbyMark className="h-9 w-9 shrink-0" />

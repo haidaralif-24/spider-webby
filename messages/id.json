@@ -32,6 +32,10 @@
     "fieldsCta": "Lihat halaman"
   },
   "admin": {
+    "backToDashboard": "Kembali ke dasbor",
+    "backToExperiments": "Kembali ke daftar eksperimen",
+    "backToExperiment": "Kembali ke editor eksperimen",
+    "discardUnsaved": "Ada perubahan yang belum tersimpan. Tetap kembali?",
     "trivia": {
       "title": "Bank soal",
       "generalBank": "Bank soal umum",

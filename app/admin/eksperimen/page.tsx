@@ -18,7 +18,7 @@ export default async function AdminExperimentsPage() {
 
   return (
     <>
-      <AdminBar />
+      <AdminBar back={{ href: "/admin", label: id.admin.backToDashboard }} />
 
       <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6">
         <div className="flex flex-wrap items-center gap-4">

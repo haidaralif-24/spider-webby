@@ -1,5 +1,6 @@
 import id from "@/messages/id.json";
 import type { FieldSlug } from "@/lib/content";
+import { FIELD_THEME } from "@/lib/field-theme";
 
 export function FieldTabs({
   field,
@@ -18,6 +19,8 @@ export function FieldTabs({
           <a
             href={active === "experiment" ? "#eksperimen" : `/${field}#eksperimen`}
             aria-current={active === "experiment" ? "location" : undefined}
+            data-page-wipe={active === "trivia" ? "backward" : undefined}
+            data-page-wipe-tint={FIELD_THEME[field].tint}
             className="pill-nav__item px-4 text-sm"
           >
             <span>{id.tabs.eksperimen}</span>
@@ -27,6 +30,8 @@ export function FieldTabs({
           <a
             href={`/trivia?bidang=${field}`}
             aria-current={active === "trivia" ? "page" : undefined}
+            data-page-wipe={active === "experiment" ? "forward" : undefined}
+            data-page-wipe-tint={FIELD_THEME[field].tint}
             className="pill-nav__item px-4 text-sm"
           >
             <span>{id.tabs.trivia}</span>

@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { deleteTrivia, saveTrivia, type TriviaRecord, type TriviaSaveResult } from "@/app/admin/trivia/actions";
+import { AdminBackLink } from "@/components/admin/admin-back-link";
 import { createExperimentSaveQueue } from "@/lib/experiment-save-queue";
 import { triviaLevels, triviaLimits, type TriviaInput } from "@/lib/trivia-validation";
 import id from "@/messages/id.json";
@@ -210,8 +210,7 @@ export function TriviaEditor({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
       <header className="flex flex-wrap items-center justify-between gap-3 lg:col-span-2">
         <h1 className="font-display text-3xl font-extrabold text-deep-charcoal">{record.id ? copy.edit : copy.add}</h1>
-        <Link
-          className={button}
+        <AdminBackLink
           href={bankPath(record.experimentId)}
           onNavigate={(event) => {
             if (currentRecord.current.status !== "draft" || latest.current === persisted.current) return;
@@ -220,7 +219,7 @@ export function TriviaEditor({
           }}
         >
           {copy.backToBank}
-        </Link>
+        </AdminBackLink>
       </header>
       <div className="min-w-0 space-y-5">
         <div className="space-y-4 rounded-xl border border-web-gray p-4" onBlur={scheduleDraft}>

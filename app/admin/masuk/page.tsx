@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AdminBackLink } from "@/components/admin/admin-back-link";
 import { SignInForm } from "@/components/admin/sign-in-form";
 import { WebbyMark } from "@/components/webby-mark";
 import id from "@/messages/id.json";
@@ -35,6 +36,9 @@ export default function AdminSignInPage() {
 
         <div className="mt-6">
           <SignInForm />
+        </div>
+        <div className="mt-4">
+          <AdminBackLink href="/">{id.fieldPage.back}</AdminBackLink>
         </div>
       </div>
     </div>

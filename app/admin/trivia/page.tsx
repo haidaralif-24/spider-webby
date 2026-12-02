@@ -47,7 +47,10 @@ export default async function AdminTriviaPage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <AdminBar />
+      <AdminBar back={editing ? undefined : experimentId
+        ? { href: `/admin/eksperimen/${experimentId}`, label: id.admin.backToExperiment }
+        : { href: "/admin", label: id.admin.backToDashboard }
+      } />
       <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
         {editing ? (
           <TriviaEditor

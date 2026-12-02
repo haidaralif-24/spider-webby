@@ -1,6 +1,7 @@
 import Link from "next/link";
 import id from "@/messages/id.json";
 import { FieldIcon, type FieldSlug } from "@/components/field-icon";
+import { FIELD_THEME } from "@/lib/field-theme";
 
 /**
  * The three-field chooser.
@@ -131,11 +132,11 @@ export function FieldChooser() {
                    * (§4.9). */}
                   <div className="field-panel-body rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white p-4">
                     <p className="text-base text-deep-charcoal">{field.intro}</p>
-                    {/* `next/link`, not `<a>`: a plain anchor is a full document
-                     * load, so the header would flash white and the page
-                     * transition would never get a chance to run. */}
                     <Link
                       href={`/${field.slug}`}
+                      data-page-wipe="forward"
+                      data-page-wipe-mode="iris"
+                      data-page-wipe-tint={FIELD_THEME[field.slug].tint}
                       className="btn-playful mt-4 inline-flex min-h-touch items-center justify-center rounded-2xl border-[3px] border-deep-charcoal bg-science-green px-5 py-2 text-base font-bold text-deep-charcoal"
                     >
                       {id.home.fieldsCta}

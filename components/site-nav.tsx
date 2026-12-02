@@ -234,6 +234,7 @@ export function SiteNav({ label, homeItems, fieldItems }: SiteNavProps) {
               {item.href.startsWith("/") ? (
                 <Link
                   href={item.href}
+                  data-page-wipe={item.href === homeHref ? "backward" : undefined}
                   aria-current={current ? "page" : undefined}
                   className={className}
                   onClick={(event) => go(item, event)}

@@ -17,7 +17,7 @@ export default async function AdminPage() {
 
   return (
     <>
-      <AdminBar />
+      <AdminBar back={{ href: "/", label: id.fieldPage.back }} />
 
       <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6">
         <p className="text-base text-deep-charcoal/75">
