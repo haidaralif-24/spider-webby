@@ -469,45 +469,6 @@
     }
   }
 
-  /* ---- "Cara pakai" step cards --------------------------------------
-   * Same lift as `.btn-playful`, on cards that are pure content. Nothing here
-   * is reachable *only* by hovering — the reaction is delight, and every card
-   * reads identically with these rules deleted (AGENTS.md §4.9).
-   *
-   * The shadow lives here rather than as a `shadow-*` utility, because
-   * Tailwind's utilities layer outranks the components layer and would win the
-   * `:hover` box-shadow. Same reason as `.field-card`. */
-  .step-card {
-    box-shadow: 4px 4px 0 0 var(--color-deep-charcoal);
-    transition:
-      transform 460ms var(--ease-glide),
-      box-shadow 460ms var(--ease-glide),
-      opacity 380ms var(--ease-soft);
-  }
-
-  .step-badge {
-    transition: transform 520ms var(--ease-glide);
-  }
-
-  @media (hover: hover) {
-    .step-card:hover {
-      transform: translate(-3px, -3px);
-      box-shadow: 8px 8px 0 0 var(--color-deep-charcoal);
-    }
-
-    /* The number pops out of its circle as the card lifts. */
-    .step-card:hover .step-badge {
-      transform: scale(1.15) rotate(-8deg);
-    }
-
-    /* The other two step back, the same choreography the field cards use, so
-     * one card is clearly the one being read. */
-    .step-list:has(.step-card:hover) .step-card:not(:hover) {
-      opacity: 0.82;
-      transform: translateY(3px) scale(0.985);
-    }
-  }
-
   /* The brand line. Hovering the pill lifts it and sets the three dots popping
    * in sequence, so "Jelajah • Coba • Temukan" reads as three beats rather than
    * as one caption. */

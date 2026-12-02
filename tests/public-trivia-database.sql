@@ -7,7 +7,7 @@ values ('43a97457-c932-47c4-a60f-4bcc671978a5', 'Test', 'public-trivia-test', 'f
 
 insert into public.trivia_questions (id, prompt, explanation, level, status, experiment_id, published_at, field_slug)
 values
-  ('888987ed-ff16-4a67-b74a-eed2794fac0f', 'General', 'General feedback', 1, 'published', null, now(), 'fisika'),
+  ('888987ed-ff16-4a67-b74a-eed2794fac0f', 'General', 'General feedback', 2, 'published', null, now(), 'fisika'),
   ('385f83c4-382f-4023-8c43-20562df0202a', 'Linked', 'Linked feedback', 1, 'published', '43a97457-c932-47c4-a60f-4bcc671978a5', now(), null),
   ('dceda679-0bcf-40f5-9a3a-45c9b8768d74', 'Draft', 'Draft feedback', 1, 'draft', null, null, 'kimia');
 
@@ -33,7 +33,7 @@ begin
   assert not has_function_privilege(current_user, 'public.save_trivia(jsonb)', 'execute');
 
   assert (select to_jsonb(q)
-      = '{"id":"888987ed-ff16-4a67-b74a-eed2794fac0f","prompt":"General","field_slug":"fisika","options":[{"id":"b2316ef1-c34f-43d0-8dc1-e7caaf2a79c1","label":"First"},{"id":"a4c80b23-177e-4f12-ba8f-d23cfbbb57ba","label":"Second"}]}'::jsonb
+      = '{"id":"888987ed-ff16-4a67-b74a-eed2794fac0f","prompt":"General","field_slug":"fisika","level":2,"options":[{"id":"b2316ef1-c34f-43d0-8dc1-e7caaf2a79c1","label":"First"},{"id":"a4c80b23-177e-4f12-ba8f-d23cfbbb57ba","label":"Second"}]}'::jsonb
     from public.list_general_trivia() q where q.id = general_id);
   assert not exists (select from public.list_general_trivia() q where q.id in (linked_id, draft_id));
   assert (select correct and explanation = 'General feedback'

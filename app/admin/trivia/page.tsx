@@ -94,7 +94,7 @@ export default async function AdminTriviaPage({ searchParams }: { searchParams: 
                 {copy.level}
                 <select name="level" defaultValue={chosenLevel ?? ""} className={formControl}>
                   <option value="">{copy.allLevels}</option>
-                  {triviaLevels.map((number) => <option key={number} value={number}>{number}</option>)}
+                  {triviaLevels.map((number) => <option key={number} value={number}>{id.triviaPlay.difficulties[number]}</option>)}
                 </select>
               </label>
               <button className={`${formControl} border-deep-charcoal font-bold`}>
@@ -120,7 +120,7 @@ export default async function AdminTriviaPage({ searchParams }: { searchParams: 
                     >
                       <span className="block break-words font-bold">{row.prompt || copy.untitled}</span>
                       <span className="block text-sm">
-                        {copy.level} {row.level} · {row.status === "draft" ? id.admin.statusDraft : id.admin.statusPublished}
+                        {id.triviaPlay.difficulties[row.level]} · {row.status === "draft" ? id.admin.statusDraft : id.admin.statusPublished}
                       </span>
                     </Link>
                   </li>

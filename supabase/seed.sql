@@ -72,47 +72,47 @@ select e.id, 0, s.hazard, s.prevention, s.response,
   jsonb_build_object('id', jsonb_build_object('hazard', s.hazard, 'prevention', s.prevention, 'response', s.response))
 from experiments e join safety s using (slug);
 
-with starter(seed_key, field_slug, prompt, explanation, labels, correct_position) as (
+with starter(seed_key, field_slug, level, prompt, explanation, labels, correct_position) as (
   values
-    ('starter-fisika-bayangan', 'fisika', 'Kapan bayanganmu muncul?',
+    ('starter-fisika-bayangan', 'fisika', 1, 'Kapan bayanganmu muncul?',
      'Bayangan muncul saat tubuhmu menghalangi cahaya.',
      array['Saat tubuhku menghalangi cahaya', 'Saat ruangan gelap gulita', 'Saat aku menutup mata'], 1),
-    ('starter-kimia-gula', 'kimia', 'Apa yang terjadi saat sedikit gula diaduk dalam air?',
+    ('starter-kimia-gula', 'kimia', 1, 'Apa yang terjadi saat sedikit gula diaduk dalam air?',
      'Gula larut. Artinya, gula menyebar di dalam air. Airnya jadi manis.',
      array['Gula berubah jadi pasir', 'Gula larut dalam air', 'Gula berubah jadi es'], 2),
-    ('starter-biologi-akar', 'biologi', 'Bagian mana yang biasanya menyerap air dari tanah?',
+    ('starter-biologi-akar', 'biologi', 1, 'Bagian mana yang biasanya menyerap air dari tanah?',
      'Akar menyerap air dari tanah. Air itu membantu tumbuhan tumbuh.',
      array['Bunga', 'Buah', 'Akar'], 3),
-    ('starter-fisika-magnet', 'fisika', 'Benda mana yang bisa ditarik magnet?',
+    ('starter-fisika-magnet', 'fisika', 2, 'Benda mana yang bisa ditarik magnet?',
      'Magnet bisa menarik besi. Kayu dan kertas tidak ikut tertarik.',
      array['Potongan kayu', 'Paku besi', 'Selembar kertas'], 2),
-    ('starter-fisika-jatuh', 'fisika', 'Ke mana bola bergerak saat kamu melepasnya?',
+    ('starter-fisika-jatuh', 'fisika', 1, 'Ke mana bola bergerak saat kamu melepasnya?',
      'Bola jatuh ke bawah. Gravitasi adalah tarikan Bumi pada benda.',
      array['Ke samping', 'Ke atas', 'Ke bawah'], 3),
-    ('starter-fisika-bunyi', 'fisika', 'Apa yang dilakukan penggaris lentur saat dipetik di tepi meja?',
+    ('starter-fisika-bunyi', 'fisika', 3, 'Apa yang dilakukan penggaris lentur saat dipetik di tepi meja?',
      'Penggaris bergetar. Artinya, penggaris bergerak bolak-balik dengan cepat. Gerak itu membuat bunyi.',
      array['Bergetar', 'Mencair', 'Memanjang'], 1),
-    ('starter-kimia-es', 'kimia', 'Apa yang terjadi pada es batu di meja?',
+    ('starter-kimia-es', 'kimia', 1, 'Apa yang terjadi pada es batu di meja?',
      'Es mencair saat menerima panas dari sekitarnya. Es berubah menjadi air.',
      array['Es berubah jadi air', 'Es berubah jadi gula', 'Es tetap sama'], 1),
-    ('starter-kimia-minyak', 'kimia', 'Di mana minyak berada setelah dituang ke air dan didiamkan?',
+    ('starter-kimia-minyak', 'kimia', 2, 'Di mana minyak berada setelah dituang ke air dan didiamkan?',
      'Minyak mengapung di atas air. Minyak dan air membentuk dua lapisan.',
      array['Di dasar gelas', 'Di atas air', 'Menyebar rata di air'], 2),
-    ('starter-kimia-garam', 'kimia', 'Air garam dibiarkan sampai kering. Apa yang tertinggal?',
+    ('starter-kimia-garam', 'kimia', 3, 'Air garam dibiarkan sampai kering. Apa yang tertinggal?',
      'Air menguap. Artinya, air berubah menjadi gas dan bercampur dengan udara. Garam tertinggal.',
      array['Gula', 'Minyak', 'Garam'], 3),
-    ('starter-biologi-bernapas', 'biologi', 'Bagian tubuh mana yang membantu kita bernapas?',
+    ('starter-biologi-bernapas', 'biologi', 1, 'Bagian tubuh mana yang membantu kita bernapas?',
      'Paru-paru menerima udara saat kita menarik napas.',
      array['Lutut', 'Paru-paru', 'Gigi'], 2),
-    ('starter-biologi-cahaya', 'biologi', 'Apa yang membantu daun hijau membuat makanan untuk tumbuhan?',
+    ('starter-biologi-cahaya', 'biologi', 3, 'Apa yang membantu daun hijau membuat makanan untuk tumbuhan?',
      'Daun hijau memakai cahaya untuk membuat makanan bagi tumbuhan.',
      array['Bunyi', 'Pasir', 'Cahaya'], 3),
-    ('starter-biologi-kupu-kupu', 'biologi', 'Hewan apa yang berubah menjadi kupu-kupu?',
+    ('starter-biologi-kupu-kupu', 'biologi', 2, 'Hewan apa yang berubah menjadi kupu-kupu?',
      'Ulat berubah menjadi kepompong. Kupu-kupu lalu keluar dari kepompong.',
      array['Ulat', 'Semut', 'Cacing tanah'], 1)
 ), questions as (
   insert into public.trivia_questions (import_key, field_slug, prompt, explanation, level, status, published_at, translations)
-  select encode(sha256(convert_to(seed_key, 'UTF8')), 'hex'), field_slug, prompt, explanation, 1, 'published', now(),
+  select encode(sha256(convert_to(seed_key, 'UTF8')), 'hex'), field_slug, prompt, explanation, level, 'published', now(),
     jsonb_build_object('id', jsonb_build_object('prompt', prompt, 'explanation', explanation))
   from starter on conflict (import_key) do nothing
   returning id, import_key

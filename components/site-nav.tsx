@@ -10,8 +10,7 @@ import { usePageTransition } from "@/components/page-transition";
  *
  * Two sets of items, chosen by where you are:
  *
- * - **Home** — Beranda · Bidang · Cara pakai. One route and two sections of the
- *   page you are already on.
+ * - **Home** — Beranda · Bidang. Bidang opens the home page's field chooser.
  * - **A field page** — Beranda · Fisika · Kimia · Biologi. Once you are inside a
  *   subject, the useful navigation is the other subjects, not sections of a page
  *   you have left.
@@ -64,7 +63,7 @@ export function SiteNav({ label, homeItems, fieldItems }: SiteNavProps) {
   const transition = usePageTransition();
 
   const currentFieldIndex = fieldItems.findIndex(
-    (item) => item.href === pathname,
+    (item) => item.tint && item.href === pathname,
   );
   const onFieldPage = currentFieldIndex >= 0;
   const items = onFieldPage ? fieldItems : homeItems;
@@ -76,8 +75,7 @@ export function SiteNav({ label, homeItems, fieldItems }: SiteNavProps) {
    *
    * Without this, two separate mechanisms strand the reader mid-page after a
    * reload, and both were measured against a static build:
-   *   - a `#hash` in the URL re-anchors on load (`/#cara-pakai` came back at
-   *     y=1144)
+   *   - a `#hash` in the URL re-anchors on load
    *   - with no hash at all, the browser restores the previous scroll offset
    *     (reloaded after scrolling to y=1100, came back at y=1100)
    *
@@ -103,19 +101,8 @@ export function SiteNav({ label, homeItems, fieldItems }: SiteNavProps) {
   }, []);
 
   /**
-   * Which home-page section is current.
-   *
-   * This was an IntersectionObserver with a band across the middle of the
-   * viewport, and it reported the wrong section. The home page barely scrolls —
-   * the document is 1518px against a 900px viewport — and `#bidang` is only
-   * 320px tall, so once an anchor jump put that section's top at 96px, the band
-   * at 45–55% (405–495px) landed on `#cara-pakai` instead. Measured: clicking
-   * "Bidang" marked "Cara pakai".
-   *
-   * A line near the top is the honest model: a section is current from the
-   * moment its top passes under the header until the next one does. The one
-   * thing a line cannot express is the bottom of a short page, where the last
-   * section can never reach it — so that case is handled explicitly.
+   * Mark Bidang when the field chooser reaches the header or when the page
+   * reaches the bottom before the chooser can scroll that far.
    */
   useEffect(() => {
     const sections = homeItems
@@ -228,13 +215,14 @@ export function SiteNav({ label, homeItems, fieldItems }: SiteNavProps) {
           const className = `pill-nav__item reveal ${item.delay} px-2.5 text-xs sm:px-4 sm:text-sm`;
           const inner = <span>{item.label}</span>;
           const current = active === item.href;
+          const isSection = item.href.startsWith("#");
 
           return (
             <li key={item.href}>
-              {item.href.startsWith("/") ? (
+              {!isSection || pathname !== homeHref ? (
                 <Link
-                  href={item.href}
-                  data-page-wipe={item.href === homeHref ? "backward" : undefined}
+                  href={isSection ? `${homeHref}${item.href}` : item.href}
+                  data-page-wipe={isSection || item.href === homeHref ? "backward" : undefined}
                   aria-current={current ? "page" : undefined}
                   className={className}
                   onClick={(event) => go(item, event)}
@@ -242,10 +230,9 @@ export function SiteNav({ label, homeItems, fieldItems }: SiteNavProps) {
                   {inner}
                 </Link>
               ) : (
-                /* In-page sections stay plain anchors: `next/link` would add
-                 * nothing and the hash is what drives the smooth scroll. */
                 <a
                   href={item.href}
+                  data-page-jump=""
                   aria-current={current ? "page" : undefined}
                   className={className}
                 >

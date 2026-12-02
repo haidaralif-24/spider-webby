@@ -2,12 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ExperimentGrid } from "@/components/experiment-grid";
 import { FieldHero } from "@/components/field-hero";
-import { FieldTabs } from "@/components/field-tabs";
 import { getExperiments, getField, getFieldSlugs } from "@/lib/content";
 
 /**
  * A field page: `/fisika`, `/kimia`, `/biologi`.
- *
  * Statically generated from the three slugs in `content/fields.json` — no client
  * JS, one HTML file per field (AGENTS.md §4.5).
  *
@@ -58,9 +56,6 @@ export default async function FieldPage({ params }: FieldPageProps) {
   return (
     <>
       <FieldHero field={found} />
-      <div className="pt-10">
-        <FieldTabs field={found.slug} active="experiment" />
-      </div>
       <ExperimentGrid field={found.slug} experiments={experiments} />
     </>
   );

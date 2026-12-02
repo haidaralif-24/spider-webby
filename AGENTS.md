@@ -8,7 +8,7 @@ Operating instructions for any AI agent working in this repository.
 
 ## 1. What this is
 
-An Indonesian-language science website for kids (roughly ages 6–14). Three fields — Physics, Chemistry, Biology. Each field page has an **Experiment** and a **Trivia** tab. Experiments follow a fixed shape: Title → Hook → Materials → Steps → Concepts. Steps render as a **derived flowchart plus a numbered list**.
+An Indonesian-language science website for kids (roughly ages 6–14). Three fields — Physics, Chemistry, Biology. Each field page lists its **experiments**. The home menu links to **general trivia**. Experiments follow a fixed shape: Title → Hook → Materials → Steps → Concepts. Steps render as a **derived flowchart plus a numbered list**.
 
 Mascot is a purple spider named **Webby**.
 
@@ -160,7 +160,7 @@ Field colours are fixed. Use them via Tailwind theme tokens, never as inline hex
 |---|---|---|
 | **P0 — Shell** | Routing scaffold with `[locale]`, design tokens, home, field pages, experiment detail, **`<ExperimentFlow>`**, rendered from **local seed data**. Cloudinary wired. **No database.** | ✅ built (content has since moved to Supabase in P1) |
 | **P1 — Admin dashboard** | Custom `/admin` on Supabase Postgres. Experiment editor, media library, trivia editor, role enforcement. Migrate seed data in. | Authoring implemented. |
-| **P2 — General trivia** | Account-free play from the field tabs. Published general questions, checked answers, and short explanations. | |
+| **P2 — General trivia** | Account-free play from the home menu. Published general questions, checked answers, and short explanations. | |
 | **P3 — Gamification** | Layered-SVG mascot, cosmetics, badges. | |
 | **P4 — Polish** | English locale, teacher view, PWA. | |
 
@@ -185,7 +185,7 @@ Scores, points, cosmetics, and public play for experiment-linked questions are d
 app/
   [locale]/
     page.tsx                          home
-    [field]/page.tsx                  fisika | kimia | biologi  (?tab=eksperimen|trivia)
+    [field]/page.tsx                  fisika | kimia | biologi  (experiment lists)
     eksperimen/[slug]/page.tsx        experiment detail
     trivia/page.tsx                   general trivia
     webby/page.tsx                    mascot

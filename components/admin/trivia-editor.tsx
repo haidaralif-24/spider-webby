@@ -248,7 +248,7 @@ export function TriviaEditor({
                   if (level) update("level", level);
                 }}
               >
-                {triviaLevels.map((level) => <option key={level} value={level}>{level}</option>)}
+                {triviaLevels.map((level) => <option key={level} value={level}>{id.triviaPlay.difficulties[level]}</option>)}
               </select>
             </label>
           </div>

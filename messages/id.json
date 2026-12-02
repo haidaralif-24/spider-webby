@@ -11,7 +11,6 @@
     "label": "Navigasi utama",
     "home": "Beranda",
     "fields": "Bidang",
-    "howItWorks": "Cara pakai",
     "webby": "Webby",
     "challenge": "Tantangan Hari Ini",
     "badges": "Lencana",
@@ -23,6 +22,7 @@
       "titleAccent": "Petualangan!",
       "subtitle": "Pilih satu bidang. Lalu coba eksperimennya.",
       "ctaPrimary": "Mulai Jelajah",
+      "ctaTrivia": "COBA Trivia",
       "ctaSecondary": "Kenalan dengan Webby",
       "mascotGreeting": "Halo! Aku Webby.",
       "mascotAlt": "Webby, laba-laba ungu berkacamata pelindung, memegang tabung reaksi berisi cairan hijau."
@@ -43,7 +43,7 @@
       "filter": "Terapkan filter",
       "allStatuses": "Semua status",
       "allLevels": "Semua tingkat",
-      "level": "Tingkat",
+      "level": "Tingkat kesulitan",
       "status": "Status",
       "add": "Tambah soal",
       "edit": "Ubah soal",
@@ -337,20 +337,9 @@
   "fieldPage": {
     "back": "Kembali ke Beranda",
     "cta": "Lihat eksperimen",
-    "tabsLabel": "Pilih tampilan",
-    "soon": "segera",
     "experimentsHeading": "Eksperimen di bidang ini",
     "experimentsSubtitle": "Pilih satu, lalu ikuti langkahnya.",
     "timePrefix": "Sekitar"
-  },
-  "howItWorks": {
-    "heading": "Cara Pakai",
-    "subtitle": "Tiga langkah saja.",
-    "steps": [
-      { "title": "Pilih bidang", "body": "Fisika, kimia, atau biologi." },
-      { "title": "Buka eksperimen", "body": "Ikuti langkahnya satu per satu." },
-      { "title": "Coba di rumah", "body": "Minta bantuan orang dewasa." }
-    ]
   },
   "footer": {
     "note": "Situs sains untuk anak Indonesia."
@@ -365,11 +354,13 @@
     "kimia": "Campur, larut, dan berubah warna. Ayo bikin slime!",
     "biologi": "Tumbuhan, hewan, dan tubuhmu. Kenapa daun berwarna hijau?"
   },
-  "tabs": {
-    "eksperimen": "Eksperimen",
-    "trivia": "Trivia"
-  },
   "triviaPlay": {
+    "title": "Trivia",
+    "difficulties": {
+      "1": "Mudah",
+      "2": "Sedang",
+      "3": "Sulit"
+    },
     "intro": "Yuk, jawab soal tentang cahaya, campuran, tumbuhan, dan banyak lagi.",
     "choose": "Pilih satu jawaban.",
     "check": "Cek jawaban",

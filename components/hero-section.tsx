@@ -1,3 +1,4 @@
+import Link from "next/link";
 import id from "@/messages/id.json";
 import { WebbyMascot } from "@/components/webby-mascot";
 
@@ -11,7 +12,7 @@ import { WebbyMascot } from "@/components/webby-mascot";
  * block in `globals.css`.
  *
  * Deliberately narrow in scope: one headline, one line of explanation, the
- * brand line, two actions, the mascot. The field chooser is the *next* section,
+ * brand line, the actions, and the mascot. The field chooser is the *next* section,
  * not part of this one — repeating the three fields here as well as below just
  * made the page look like it had been pasted twice.
  *
@@ -21,7 +22,7 @@ import { WebbyMascot } from "@/components/webby-mascot";
  */
 
 /**
- * Both actions wear the same skin. `.btn-playful` (globals.css) owns the shadow
+ * The actions share a style. `.btn-playful` (globals.css) owns the shadow
  * and the lift-and-slam interaction, including the `@media (hover: hover)` guard
  * that stops a touch device latching a hover state after a tap.
  */
@@ -122,10 +123,13 @@ export function HeroSection() {
             ))}
           </ul>
 
-          <div className="reveal mt-7 flex flex-col gap-3 sm:flex-row sm:items-center [--reveal-delay:200ms]">
+          <div className="reveal mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center [--reveal-delay:200ms]">
             <a href="#bidang" className={`${CTA_BASE} bg-science-green`}>
               {id.home.hero.ctaPrimary}
             </a>
+            <Link href="/trivia" data-page-wipe="forward" className={`${CTA_BASE} bg-discovery-yellow`}>
+              {id.home.hero.ctaTrivia}
+            </Link>
             <a href="#webby" className={`${CTA_BASE} bg-cloud-white`}>
               {id.home.hero.ctaSecondary}
             </a>

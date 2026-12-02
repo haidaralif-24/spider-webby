@@ -21,15 +21,10 @@ import { FIELD_THEME } from "@/lib/field-theme";
  * in with.
  */
 
-/** Home: the page itself, then the two sections worth jumping to. */
+/** Home and its field chooser. */
 const HOME_ITEMS: readonly NavItem[] = [
   { href: "/", label: id.nav.home, delay: "[--reveal-delay:80ms]" },
   { href: "#bidang", label: id.nav.fields, delay: "[--reveal-delay:130ms]" },
-  {
-    href: "#cara-pakai",
-    label: id.nav.howItWorks,
-    delay: "[--reveal-delay:180ms]",
-  },
 ];
 
 /**

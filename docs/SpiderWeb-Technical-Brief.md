@@ -31,7 +31,7 @@
 **Pages / IA.**
 
 1. **Home** — hero ("Science is an Adventure!"), 3 field cards (Physics / Chemistry / Biology), *"Get to know more about our mascot"* (this **replaces** PhET's "Explore our sims"), featured experiments, Today's Challenge, Badge Corner.
-2. **Field page** (e.g. `/kimia`) — landing on it immediately shows an **introduction to that field**, then tabs. PhET's `Browse / Filter / Customize` tabs are **replaced by `Experiment` and `Trivia`**.
+2. **Field page** (e.g. `/kimia`) — landing on it immediately shows an **introduction to that field**, then the experiment list.
 3. **Experiments tab** — browsable/filterable grid of experiments, user picks one.
 4. **Experiment detail** — fixed structure:
    - Title
@@ -39,7 +39,7 @@
    - Materials
    - Steps — rendered as a **simple flowchart plus a numbered list** (see §5.4)
    - Concepts / Theory
-5. **Trivia tab** — **general trivia across all three subjects**, identical content regardless of which field you're in. Levels **1–3**.
+5. **Home menu trivia** — **general trivia across all three subjects**, opened through **COBA Trivia**. Levels **1–3**.
 6. **Mascot page** — "get to know more about our mascot."
 
 **Gamification.** Answering trivia awards **points**. Points are spent on **mascot outfits / cosmetics**. The brief marks this as **nice-to-have, not required** (`klo gabisa yaa gausah` = "if you can't, no need").
@@ -468,7 +468,7 @@ trivia_questions  id, level (1|2|3), prompt, explanation,
 trivia_options    id, question_id, order_index, label, is_correct
 ```
 
-- `experiment_id IS NULL` → **general trivia**, shared by the Trivia tabs on all three field pages.
+- `experiment_id IS NULL` → **general trivia**, opened from the home menu.
 - `experiment_id = <id>` → **experiment-linked trivia**, available to authors. Public play for these questions is deferred.
 
 The authoring tables remain admin-only. Public play reads through an RPC that returns published general prompts and choices. A separate RPC checks each selected choice and returns feedback.
@@ -506,7 +506,7 @@ Indonesian at the root, English under `/en` when it exists:
 /                                 home
 /kimia | /fisika | /biologi       field experiment pages
 /eksperimen/[slug]                experiment detail
-/trivia                          general trivia (?bidang=fisika|kimia|biologi keeps the field tabs visible)
+/trivia                          general trivia
 /webby                            get to know the mascot
 /tantangan/[slug]                 today's challenge
 /lencana                          badge corner
@@ -537,7 +537,7 @@ SEO: `/eksperimen/[slug]` at the root level (flat, no field prefix) is better fo
 
 ## 9. Trivia scope and deferred features
 
-The first public release uses a shared pool of general science questions. Kids open it from any field's Trivia tab and get a short explanation after each choice. Play is available without sign-in, scores, points, cosmetics, or tracking.
+The first public release uses a shared pool of general science questions. Kids open it through **COBA Trivia** on the home menu and get a short explanation after each choice. Play is available without sign-in, scores, points, cosmetics, or tracking.
 
 Experiment-linked questions remain available to authors. Their player experience and any reward system can be decided in a future release. The field colours in §5.10 apply across the site.
 
@@ -545,4 +545,4 @@ Experiment-linked questions remain available to authors. Their player experience
 
 ## 10. One-paragraph summary
 
-SpiderWeb is a Next.js + Supabase science site for kids, in Indonesian, modelled on PhET but reduced to three fields (Physics, Chemistry, Biology). Each field page shows an intro plus two tabs: Experiments and Trivia. Experiments have a fixed content shape — Title → Hook → Materials → Steps → Concepts — where Steps render as a **simple flowchart plus a numbered list**, with the flowchart derived automatically from the step rows rather than authored. That removes the interactive-experiment subsystem entirely: no canvas components, no iframes, no per-sim licensing, no touch-interaction layout problem, and no new fields for the author beyond an optional short node label. Supabase is the system of record for auth, content, progress, points, and every image reference; Cloudinary stores image bytes only, and Supabase holds the **`public_id`** while delivery URLs are built at render time. Authoring is a **custom admin-only dashboard** inside the same Next.js app, and it is the **only upload surface in the product** — structured repeatable forms (never markdown), signed direct-to-Cloudinary uploads, drag-to-reorder, a live flowchart preview, and draft → preview → publish. Admin access is a role in `app_metadata`, enforced in middleware, Server Actions, and RLS — never a flag on a user-readable table. Indonesian is primary, so the `[locale]` routing scaffold goes in at P0 even though English ships later. Targets are mobile and desktop, and the audience is pre-high-school kids (roughly 6–14) — which makes anonymous-first auth a **requirement rather than a preference**, since an under-13 audience means collecting any PII at all would trigger parental-consent flows. Field colours follow the brief's text (Physics blue, Chemistry purple, Biology green), but are never used as text on light backgrounds, and every field carries a distinct icon so colour is never the only signal. Family friendly is enforced through engineering: anonymous-first auth with no PII, no ads, no trackers, **no analytics at all**, no third-party embeds, no image analysis, no user-generated content, and a publish gate. The remaining risks are narrower than before — the authoring UX itself, the mobile experiment layout, and making points server-authoritative through a Postgres RPC and a ledger *if the gamification survives*. The first playable trivia release uses a shared general science pool. Experiment-linked play and rewards are deferred. Build the static shell first, on seed data, with no database at all — then build the admin, because everything downstream depends on the author being able to publish.
+SpiderWeb is a Next.js + Supabase science site for kids, in Indonesian, modelled on PhET but reduced to three fields (Physics, Chemistry, Biology). Each field page shows an intro and an experiment list. The home menu links to general trivia. Experiments have a fixed content shape — Title → Hook → Materials → Steps → Concepts — where Steps render as a **simple flowchart plus a numbered list**, with the flowchart derived automatically from the step rows rather than authored. That removes the interactive-experiment subsystem entirely: no canvas components, no iframes, no per-sim licensing, no touch-interaction layout problem, and no new fields for the author beyond an optional short node label. Supabase is the system of record for auth, content, progress, points, and every image reference; Cloudinary stores image bytes only, and Supabase holds the **`public_id`** while delivery URLs are built at render time. Authoring is a **custom admin-only dashboard** inside the same Next.js app, and it is the **only upload surface in the product** — structured repeatable forms (never markdown), signed direct-to-Cloudinary uploads, drag-to-reorder, a live flowchart preview, and draft → preview → publish. Admin access is a role in `app_metadata`, enforced in middleware, Server Actions, and RLS — never a flag on a user-readable table. Indonesian is primary, so the `[locale]` routing scaffold goes in at P0 even though English ships later. Targets are mobile and desktop, and the audience is pre-high-school kids (roughly 6–14) — which makes anonymous-first auth a **requirement rather than a preference**, since an under-13 audience means collecting any PII at all would trigger parental-consent flows. Field colours follow the brief's text (Physics blue, Chemistry purple, Biology green), but are never used as text on light backgrounds, and every field carries a distinct icon so colour is never the only signal. Family friendly is enforced through engineering: anonymous-first auth with no PII, no ads, no trackers, **no analytics at all**, no third-party embeds, no image analysis, no user-generated content, and a publish gate. The remaining risks are narrower than before — the authoring UX itself, the mobile experiment layout, and making points server-authoritative through a Postgres RPC and a ledger *if the gamification survives*. The first playable trivia release uses a shared general science pool. Experiment-linked play and rewards are deferred. Build the static shell first, on seed data, with no database at all — then build the admin, because everything downstream depends on the author being able to publish.

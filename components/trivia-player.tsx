@@ -16,6 +16,7 @@ export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] 
   const moved = useRef(false);
   const question = questions[index];
   const field = question?.field_slug;
+  const level = question?.level;
 
   useEffect(() => {
     if (moved.current) heading.current?.focus();
@@ -28,13 +29,28 @@ export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] 
 
   return (
     <div className="mt-7 rounded-3xl border-[3px] border-deep-charcoal bg-cloud-white p-5 sm:p-8">
-      {field && (
-        <p className={`mb-3 inline-flex items-center gap-2 rounded-full border-2 border-deep-charcoal px-3 py-1 text-sm font-bold ${FIELD_THEME[field].fill}`}>
-          <FieldIcon field={field} className="size-4" />
-          {id.field[field]}
-        </p>
+      {(field || level) && (
+        <div id="trivia-question-labels" className="mb-3 flex flex-wrap gap-2">
+          {field && (
+            <p className={`inline-flex items-center gap-2 rounded-full border-2 border-deep-charcoal px-3 py-1 text-sm font-bold ${FIELD_THEME[field].fill}`}>
+              <FieldIcon field={field} className="size-4" />
+              {id.field[field]}
+            </p>
+          )}
+          {level && (
+            <p className="rounded-full border-2 border-deep-charcoal bg-lab-mist px-3 py-1 text-sm font-bold">
+              {copy.difficulties[level]}
+            </p>
+          )}
+        </div>
       )}
-      <h2 ref={heading} id="trivia-question" tabIndex={-1} className="text-2xl font-extrabold">
+      <h2
+        ref={heading}
+        id="trivia-question"
+        aria-describedby={field || level ? "trivia-question-labels" : undefined}
+        tabIndex={-1}
+        className="text-2xl font-extrabold"
+      >
         {question?.prompt ?? copy.finished}
       </h2>
       {question ? (
