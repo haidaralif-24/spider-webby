@@ -21,11 +21,12 @@ type SiteNavProps = {
   label: string;
   /** Home and the field chooser links for other pages. */
   compactItems: readonly NavItem[];
+  experimentItems: readonly NavItem[];
   /** The home and subject links shown on home and field pages. */
   fieldItems: readonly NavItem[];
 };
 
-export function SiteNav({ label, compactItems, fieldItems }: SiteNavProps) {
+export function SiteNav({ label, compactItems, experimentItems, fieldItems }: SiteNavProps) {
   const pathname = usePathname();
   const transition = usePageTransition();
 
@@ -34,7 +35,9 @@ export function SiteNav({ label, compactItems, fieldItems }: SiteNavProps) {
   );
   const onFieldPage = currentFieldIndex >= 0;
   const showSubjects = pathname === "/" || onFieldPage;
-  const items = showSubjects ? fieldItems : compactItems;
+  const items = showSubjects
+    ? fieldItems
+    : pathname.startsWith("/eksperimen/") ? experimentItems : compactItems;
 
   /**
    * A refresh should land at the top of the page.
@@ -111,7 +114,7 @@ export function SiteNav({ label, compactItems, fieldItems }: SiteNavProps) {
             <li key={item.href}>
               <Link
                 href={isSection ? `/${item.href}` : item.href}
-                data-page-wipe={isSection || item.href === "/" ? "backward" : undefined}
+                data-page-wipe={isSection || item.href === "/" ? "backward" : item.href === "/trivia" ? "forward" : undefined}
                 aria-current={item.href === pathname ? "page" : undefined}
                 className={className}
                 onClick={(event) => go(item, event)}

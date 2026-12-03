@@ -12,17 +12,23 @@ import { FIELD_THEME } from "@/lib/field-theme";
  * `.pill-nav__item` in globals.css for how that is done without GSAP, and why
  * the pill grows per item rather than sliding between them.
  *
- * Home and field pages show all subjects. Other pages link to the field chooser.
+ * Home and field pages show all subjects. Experiment pages link to Trivia.
  *
  * Sticky, so the nav and the way home are always reachable. Frosted rather than
  * bordered: a hard rule across the top would fight the gradient the hero fades
  * in with.
  */
 
-/** Home and its field chooser. */
+const HOME_ITEM = { href: "/", label: id.nav.home, delay: "[--reveal-delay:80ms]" };
+
 const COMPACT_ITEMS: readonly NavItem[] = [
-  { href: "/", label: id.nav.home, delay: "[--reveal-delay:80ms]" },
+  HOME_ITEM,
   { href: "#bidang", label: id.nav.fields, delay: "[--reveal-delay:130ms]" },
+];
+
+const EXPERIMENT_ITEMS: readonly NavItem[] = [
+  HOME_ITEM,
+  { href: "/trivia", label: id.triviaPlay.title, delay: "[--reveal-delay:130ms]" },
 ];
 
 /**
@@ -30,13 +36,9 @@ const COMPACT_ITEMS: readonly NavItem[] = [
  *
  * Each field item carries its colour as a `var()` reference so the page
  * transition knows what to wipe in. Still a token, never a hex literal.
- *
- * The remaining IA (Eksperimen, Trivia, Lencana, Profil) is still P0 routing
- * work that does not exist, and a nav full of links to 404s is worse than a
- * short nav.
  */
 const FIELD_ITEMS: readonly NavItem[] = [
-  { href: "/", label: id.nav.home, delay: "[--reveal-delay:80ms]" },
+  HOME_ITEM,
   {
     href: "/fisika",
     label: id.field.fisika,
@@ -75,6 +77,7 @@ export function SiteHeader() {
         <SiteNav
           label={id.nav.label}
           compactItems={COMPACT_ITEMS}
+          experimentItems={EXPERIMENT_ITEMS}
           fieldItems={FIELD_ITEMS}
         />
       </div>

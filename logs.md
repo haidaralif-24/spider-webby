@@ -1,5 +1,9 @@
 # SpiderWeb change and decision log
 
+## 2026-12-04 — Experiment navigation
+
+- Experiment detail pages show **Beranda** and **Trivia** in the navbar.
+
 ## 2026-12-03 — Username sign-in and rewards
 
 - Generated usernames and passwords support cloud progress on multiple devices. Signup uses no real email. Account creation is limited to 30 requests per network per hour. Supabase Auth rate-limits password sign-in.
