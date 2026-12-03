@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
 import { checkTriviaAnswer } from "@/app/(site)/trivia/actions";
 import { FieldIcon } from "@/components/field-icon";
 import { FIELD_THEME } from "@/lib/field-theme";
@@ -9,14 +9,56 @@ import id from "@/messages/id.json";
 
 const copy = id.triviaPlay;
 const actionClass = "min-h-touch rounded-xl border-2 border-deep-charcoal bg-science-green px-5 py-2 font-bold enabled:hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-default disabled:bg-lab-mist";
+const progressKey = "spiderweb.trivia.completed";
+const emptyProgress = "[]";
+
+function readProgress() {
+  try {
+    return window.localStorage.getItem(progressKey) ?? emptyProgress;
+  } catch {
+    return emptyProgress;
+  }
+}
+
+function subscribeToProgress(notify: () => void) {
+  window.addEventListener(progressKey, notify);
+  window.addEventListener("storage", notify);
+  return () => {
+    window.removeEventListener(progressKey, notify);
+    window.removeEventListener("storage", notify);
+  };
+}
+
+function completedQuestions(snapshot: string) {
+  try {
+    const entries: unknown = JSON.parse(snapshot);
+    return new Set(Array.isArray(entries) ? entries.filter((entry): entry is string => typeof entry === "string") : []);
+  } catch {
+    return new Set<string>();
+  }
+}
+
+function writeProgress(completed: Set<string>) {
+  try {
+    if (completed.size) window.localStorage.setItem(progressKey, JSON.stringify([...completed]));
+    else window.localStorage.removeItem(progressKey);
+  } catch {
+    return;
+  }
+  window.dispatchEvent(new Event(progressKey));
+}
 
 export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] }) {
   const [index, setIndex] = useState(0);
+  const snapshot = useSyncExternalStore(subscribeToProgress, readProgress, () => emptyProgress);
+  const completed = completedQuestions(snapshot);
+  const completedCount = questions.filter(({ id }) => completed.has(id)).length;
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const question = questions[index];
   const field = question?.field_slug;
   const level = question?.level;
+  const isCompleted = question ? completed.has(question.id) : false;
 
   useEffect(() => {
     if (moved.current) heading.current?.focus();
@@ -29,7 +71,10 @@ export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] 
 
   return (
     <div className="mt-7 rounded-3xl border-[3px] border-deep-charcoal bg-cloud-white p-5 sm:p-8">
-      {(field || level) && (
+      <p className="mb-3 text-sm font-bold">
+        {copy.progress.replace("{done}", String(completedCount)).replace("{total}", String(questions.length))}
+      </p>
+      {(field || level || isCompleted) && (
         <div id="trivia-question-labels" className="mb-3 flex flex-wrap gap-2">
           {field && (
             <p className={`inline-flex items-center gap-2 rounded-full border-2 border-deep-charcoal px-3 py-1 text-sm font-bold ${FIELD_THEME[field].fill}`}>
@@ -42,12 +87,17 @@ export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] 
               {copy.difficulties[level]}
             </p>
           )}
+          {isCompleted && (
+            <p className="rounded-full border-2 border-deep-charcoal bg-discovery-yellow px-3 py-1 text-sm font-bold">
+              {copy.completed}
+            </p>
+          )}
         </div>
       )}
       <h2
         ref={heading}
         id="trivia-question"
-        aria-describedby={field || level ? "trivia-question-labels" : undefined}
+        aria-describedby={field || level || isCompleted ? "trivia-question-labels" : undefined}
         tabIndex={-1}
         className="text-2xl font-extrabold"
       >
@@ -63,6 +113,20 @@ export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] 
       ) : (
         <button type="button" className={`mt-5 ${actionClass}`} onClick={() => moveTo(0)}>
           {copy.again}
+        </button>
+      )}
+      {completed.size > 0 && (
+        <button
+          type="button"
+          className="mt-5 block min-h-touch rounded-lg px-2 text-sm font-bold underline focus-visible:outline-2"
+          onClick={() => {
+            if (window.confirm(copy.resetProgressConfirm)) {
+              writeProgress(new Set());
+              heading.current?.focus();
+            }
+          }}
+        >
+          {copy.resetProgress}
         </button>
       )}
     </div>
@@ -90,8 +154,15 @@ function QuestionForm({
     startTransition(async () => {
       try {
         const result = await checkTriviaAnswer(question.id, choice);
-        if (result) setFeedback(result);
-        else setFailed(true);
+        if (!result) {
+          setFailed(true);
+          return;
+        }
+        if (result.correct) {
+          const completed = completedQuestions(readProgress());
+          if (!completed.has(question.id)) writeProgress(completed.add(question.id));
+        }
+        setFeedback(result);
       } catch {
         setFailed(true);
       }

@@ -105,7 +105,7 @@ Violating any rule in this section is a bug, not a style preference.
 
 ### 4.6 The admin dashboard
 
-- **`/admin` is the only write surface in the product.** No exceptions.
+- **`/admin` is the only write surface for site content.** Account-free trivia can save and clear its own completion state in the browser.
 - **Structured repeatable fields only. Never expose a markdown or raw HTML box.** Constrained rich text (bold, italic, link, list) is permitted inside a step body.
 - All repeatable lists (materials, steps, concepts) must support **drag-to-reorder**.
 - The experiment editor must show a **live flowchart preview** so the author sees what their steps produce.

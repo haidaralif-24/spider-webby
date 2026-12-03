@@ -537,7 +537,7 @@ SEO: `/eksperimen/[slug]` at the root level (flat, no field prefix) is better fo
 
 ## 9. Trivia scope and deferred features
 
-The first public release uses a shared pool of general science questions. Kids open it through **COBA Trivia** on the home menu and get a short explanation after each choice. Play is available without sign-in, scores, points, cosmetics, or tracking.
+Kids open **COBA Trivia** from the home menu and play one shared pool in mixed or subject mode. The server checks each answer and returns an explanation. Practice progress is stored as completed question IDs in the browser. A first correct answer completes the question across modes, and players can clear their progress on that device. Play is available without sign-in, scores, points, cosmetics, or tracking.
 
 Experiment-linked questions remain available to authors. Their player experience and any reward system can be decided in a future release. The field colours in §5.10 apply across the site.
 

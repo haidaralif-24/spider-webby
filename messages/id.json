@@ -361,6 +361,10 @@
     "pickMode": "Mau main yang mana?",
     "mixed": "Campuran",
     "backToModes": "Pilih trivia lain",
+    "progress": "{done} dari {total} soal selesai",
+    "completed": "Selesai",
+    "resetProgress": "Hapus progres",
+    "resetProgressConfirm": "Hapus semua progres trivia di browser ini?",
     "difficulties": {
       "1": "Mudah",
       "2": "Sedang",

@@ -1,5 +1,11 @@
 # SpiderWeb change and decision log
 
+## 2026-12-03 — Browser-only trivia progress
+
+- The first correctly graded answer marks a question **Selesai**. **Campuran** and subject modes share completed question IDs and each mode displays its own completion count.
+- Progress stays in the browser. **Hapus progres** clears it for all modes on that device. Browser progress is practice state and carries no XP or points.
+- Published one complete experiment per subject: **Jembatan Kertas**, **Gula dan Beras dalam Air**, and **Kacang Hijau Mulai Tumbuh**. Returned the ten previously published experiments to draft. Supabase retains all 11 earlier experiment records and the 12 published trivia questions.
+
 ## 2026-12-02 — Trivia modes
 
 - **COBA Trivia** opens four choices. **Campuran** uses the shared pool. **Fisika**, **Kimia**, and **Biologi** use the matching subject tag. All four use the same quiz player and server-side grading.
@@ -24,6 +30,9 @@
 
 ### Planned account progression
 
-- Keep XP and points separate. XP determines the account level. Decide what points are for and where they can be earned before adding a points balance.
-- Define the first eligible completion and the replay policy before assigning rewards. A question seen in both Campuran and a subject mode has the same ID, so the same completion can be recognized in both. Use an authenticated, atomic database write with a uniqueness constraint to prevent duplicate awards on retry.
-- Award points through `award_points()` and derive the balance from the ledger. Keep XP and level calculation on the server. Accounts, completion tracking, rewards, XP thresholds, and level-ups are future work.
+1. **Optional account.** Offer anonymous sign-in for saved progress. Collect no names, email addresses, or birthdays. Keep the existing browser progress for anyone playing as a guest. Explain that an anonymous account may be lost if its browser session is cleared, and decide on account recovery separately.
+2. **Saved completion.** Mark a question complete on the first correct answer verified while signed in. Use one record per account and question so Campuran and subject modes share the same completion. Derive each set’s count from its published questions. Keep browser-only progress as practice history.
+3. **XP and levels.** Use an authenticated database write to record a first completion and its XP together. A uniqueness constraint makes retries and repeats safe. Derive account levels from total XP. Decide the XP amount and level thresholds before implementing rewards.
+4. **Points.** Decide what players can use points for and which activities earn them. Award points through `award_points()` and derive balances from the points ledger.
+
+Before launching account progress, verify guest play, repeat answers, progress across modes, and isolation between two accounts.
