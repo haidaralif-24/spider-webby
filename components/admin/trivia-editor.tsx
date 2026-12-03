@@ -5,12 +5,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { deleteTrivia, saveTrivia, type TriviaRecord, type TriviaSaveResult } from "@/app/admin/trivia/actions";
 import { AdminBackLink } from "@/components/admin/admin-back-link";
 import { createExperimentSaveQueue } from "@/lib/experiment-save-queue";
-import { triviaLevels, triviaLimits, triviaSubjects, type TriviaInput } from "@/lib/trivia-validation";
+import { maxTriviaReward, triviaLevels, triviaLimits, triviaSubjects, type TriviaInput } from "@/lib/trivia-validation";
 import id from "@/messages/id.json";
 
 type Option = TriviaInput["options"][number] & { key: string };
 type EditorValues = Pick<TriviaInput, "experiment_id" | "prompt" | "explanation" | "level"> & {
   field_slug: TriviaRecord["field_slug"];
+  xp_reward: number;
+  points_reward: number;
   options: Option[];
 };
 type Status = TriviaInput["status"];
@@ -37,6 +39,8 @@ function initialValues(initial: TriviaRecord | null, experimentId: string | null
     prompt: initial?.prompt ?? "",
     explanation: initial?.explanation ?? "",
     level: initial?.level ?? 1,
+    xp_reward: initial?.xp_reward ?? 0,
+    points_reward: initial?.points_reward ?? 0,
     options: (initial?.options ?? [
       { label: "", is_correct: false },
       { label: "", is_correct: false },
@@ -278,6 +282,24 @@ export function TriviaEditor({
               <FieldIssue text={fieldError("field_slug")} inputId={subjectId} />
             </label>
           )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(["xp_reward", "points_reward"] as const).map((reward) => {
+              const inputId = `${inputPrefix}-${reward}`;
+              return (
+                <label key={reward} className="grid gap-1 font-semibold">
+                  {reward === "xp_reward" ? copy.xpReward : copy.pointsReward}
+                  <input
+                    {...issueAttributes(inputId, fieldError(reward))}
+                    id={inputId} className={field} type="number" min={0} max={maxTriviaReward}
+                    step={1} value={values[reward]}
+                    onChange={(event) => update(reward, Number(event.target.value))}
+                  />
+                  <FieldIssue text={fieldError(reward)} inputId={inputId} />
+                </label>
+              );
+            })}
+          </div>
 
           <div className="grid gap-1">
             <label className="font-semibold" htmlFor={promptId}>{copy.prompt}</label>

@@ -19,7 +19,10 @@ export type TriviaSummary = {
   published_at: string | null;
 };
 
-export type TriviaRecord = TriviaSummary & Pick<TriviaInput, "explanation" | "options">;
+export type TriviaRecord = TriviaSummary & Pick<TriviaInput, "explanation" | "options"> & {
+  xp_reward: number;
+  points_reward: number;
+};
 
 export type TriviaSaveResult = {
   ok: boolean;
@@ -67,7 +70,7 @@ export async function getTrivia(questionId: string): Promise<TriviaRecord | null
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("trivia_questions")
-    .select(`${summaryFields}, explanation, options:trivia_options(label, is_correct)`)
+    .select(`${summaryFields}, explanation, xp_reward, points_reward, options:trivia_options(label, is_correct)`)
     .eq("id", parsed.data)
     .order("order_index", { referencedTable: "options" })
     .maybeSingle<TriviaRecord>();

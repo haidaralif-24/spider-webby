@@ -1,5 +1,17 @@
 # SpiderWeb change and decision log
 
+## 2026-12-03 — Username sign-in and rewards
+
+- Generated usernames and passwords support cloud progress on multiple devices. Signup uses no real email. Account creation is limited to 30 requests per network per hour. Supabase Auth rate-limits password sign-in.
+- Guest completions transfer as finished questions. They award neither XP nor points. The first correct answer verified while signed in earns the admin-configured XP and points once across all modes.
+- Level 1 starts at zero XP. Every 100 XP adds one level. Points accumulate for future Webby decorations. Spending and recovery remain future work.
+
+## 2026-12-03 — Optional accounts
+
+- Players opt in through **Simpan progres**. Supabase anonymous sign-in uses its per-IP rate limit and requires no username or email.
+- Guest completions copy into the account automatically. They count as done across modes. Account verification is recorded separately and browser history earns no rewards.
+- The profile shows a ledger-derived points balance for future Webby decorations. Point awards, spending, recovery, and XP remain future decisions.
+
 ## 2026-12-03 — Browser-only trivia progress
 
 - The first correctly graded answer marks a question **Selesai**. **Campuran** and subject modes share completed question IDs and each mode displays its own completion count.

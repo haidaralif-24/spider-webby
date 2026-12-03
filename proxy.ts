@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { hasPlayerCookie, playerCookieName } from "@/lib/supabase/player-session";
 
 /**
  * Session refresh and the `/admin` gate.
@@ -32,6 +33,9 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const adminRoute = path === "/admin" || path.startsWith("/admin/");
+  if (!adminRoute && !hasPlayerCookie(request.cookies.getAll())) return NextResponse.next();
   /* Without configuration we can neither refresh a session nor verify anyone.
    * Pass the request through and let the page fail with its own clear error —
    * redirecting here would loop, because the sign-in page is behind this same
@@ -43,6 +47,7 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    cookieOptions: adminRoute ? undefined : { name: playerCookieName, secure: process.env.NODE_ENV === "production" },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -63,6 +68,8 @@ export async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  if (!adminRoute) return response;
 
   const isSignInPage = request.nextUrl.pathname === "/admin/masuk";
   const isAdmin = user?.app_metadata?.role === "admin";
@@ -87,5 +94,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin", "/admin/:path*"],
+  matcher: ["/admin", "/admin/:path*", "/trivia", "/profil"],
 };

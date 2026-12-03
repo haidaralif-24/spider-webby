@@ -31,6 +31,13 @@ test("accepts known subject tags and supports older authoring payloads", () => {
   assert.equal(triviaSchema.safeParse({ ...base, field_slug: "Fisika" }).success, false);
 });
 
+test("accepts whole non-negative rewards and keeps legacy payloads valid", () => {
+  assert.equal(triviaSchema.parse({ ...base, xp_reward: 100, points_reward: 3 }).xp_reward, 100);
+  assert.equal(triviaSchema.parse(base).points_reward, undefined);
+  assert.equal(triviaSchema.safeParse({ ...base, xp_reward: -1 }).success, false);
+  assert.equal(triviaSchema.safeParse({ ...base, points_reward: 1.5 }).success, false);
+});
+
 test("publishing needs a prompt, explanation, and two choices", () => {
   const result = triviaSchema.safeParse({ ...base, prompt: "  ", explanation: "", options: [base.options[0]] });
   assert.equal(result.success, false);

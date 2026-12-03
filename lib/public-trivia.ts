@@ -12,4 +12,5 @@ export type PublicTriviaQuestion = {
 export type TriviaFeedback = {
   correct: boolean;
   explanation: string;
+  savedToAccount?: boolean;
 };

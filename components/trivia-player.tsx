@@ -5,53 +5,19 @@ import { checkTriviaAnswer } from "@/app/(site)/trivia/actions";
 import { FieldIcon } from "@/components/field-icon";
 import { FIELD_THEME } from "@/lib/field-theme";
 import type { PublicTriviaQuestion, TriviaFeedback } from "@/lib/public-trivia";
+import { completedQuestions, emptyProgress, readProgress, subscribeToProgress, writeProgress } from "@/lib/trivia-progress";
 import id from "@/messages/id.json";
 
 const copy = id.triviaPlay;
 const actionClass = "min-h-touch rounded-xl border-2 border-deep-charcoal bg-science-green px-5 py-2 font-bold enabled:hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-default disabled:bg-lab-mist";
-const progressKey = "spiderweb.trivia.completed";
-const emptyProgress = "[]";
-
-function readProgress() {
-  try {
-    return window.localStorage.getItem(progressKey) ?? emptyProgress;
-  } catch {
-    return emptyProgress;
-  }
-}
-
-function subscribeToProgress(notify: () => void) {
-  window.addEventListener(progressKey, notify);
-  window.addEventListener("storage", notify);
-  return () => {
-    window.removeEventListener(progressKey, notify);
-    window.removeEventListener("storage", notify);
-  };
-}
-
-function completedQuestions(snapshot: string) {
-  try {
-    const entries: unknown = JSON.parse(snapshot);
-    return new Set(Array.isArray(entries) ? entries.filter((entry): entry is string => typeof entry === "string") : []);
-  } catch {
-    return new Set<string>();
-  }
-}
-
-function writeProgress(completed: Set<string>) {
-  try {
-    if (completed.size) window.localStorage.setItem(progressKey, JSON.stringify([...completed]));
-    else window.localStorage.removeItem(progressKey);
-  } catch {
-    return;
-  }
-  window.dispatchEvent(new Event(progressKey));
-}
-
-export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] }) {
+export function TriviaPlayer({ questions, savedQuestions }: {
+  questions: PublicTriviaQuestion[];
+  savedQuestions?: string[];
+}) {
   const [index, setIndex] = useState(0);
   const snapshot = useSyncExternalStore(subscribeToProgress, readProgress, () => emptyProgress);
-  const completed = completedQuestions(snapshot);
+  const [accountCompleted, setAccountCompleted] = useState(() => new Set(savedQuestions));
+  const completed = savedQuestions ? accountCompleted : completedQuestions(snapshot);
   const completedCount = questions.filter(({ id }) => completed.has(id)).length;
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
@@ -108,6 +74,14 @@ export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] 
           key={question.id}
           question={question}
           onNext={() => moveTo(index + 1)}
+          onCorrect={(savedToAccount) => {
+            if (savedToAccount) {
+              setAccountCompleted((previous) => new Set([...previous, question.id]));
+            } else {
+              const guest = completedQuestions(readProgress());
+              if (!guest.has(question.id)) writeProgress(guest.add(question.id));
+            }
+          }}
           last={index === questions.length - 1}
         />
       ) : (
@@ -115,7 +89,7 @@ export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] 
           {copy.again}
         </button>
       )}
-      {completed.size > 0 && (
+      {!savedQuestions && completed.size > 0 && (
         <button
           type="button"
           className="mt-5 block min-h-touch rounded-lg px-2 text-sm font-bold underline focus-visible:outline-2"
@@ -136,10 +110,12 @@ export function TriviaPlayer({ questions }: { questions: PublicTriviaQuestion[] 
 function QuestionForm({
   question,
   onNext,
+  onCorrect,
   last,
 }: {
   question: PublicTriviaQuestion;
   onNext: () => void;
+  onCorrect: (savedToAccount: boolean) => void;
   last: boolean;
 }) {
   const [choice, setChoice] = useState("");
@@ -158,10 +134,7 @@ function QuestionForm({
           setFailed(true);
           return;
         }
-        if (result.correct) {
-          const completed = completedQuestions(readProgress());
-          if (!completed.has(question.id)) writeProgress(completed.add(question.id));
-        }
+        if (result.correct) onCorrect(result.savedToAccount === true);
         setFeedback(result);
       } catch {
         setFailed(true);

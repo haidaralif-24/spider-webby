@@ -4,6 +4,7 @@ import { z } from "zod";
 import { FieldIcon } from "@/components/field-icon";
 import { TriviaPlayer } from "@/components/trivia-player";
 import { FIELD_THEME } from "@/lib/field-theme";
+import { getPlayer } from "@/lib/supabase/player";
 import { createPublicClient } from "@/lib/supabase/public";
 import { triviaLevels, triviaSubjects } from "@/lib/trivia-validation";
 import id from "@/messages/id.json";
@@ -30,10 +31,12 @@ const questionListSchema = z.array(z.object({
 export default async function TriviaPage({ searchParams }: {
   searchParams: Promise<{ mode?: string | string[] }>;
 }) {
-  const { mode } = await searchParams;
+  const [{ mode }, player] = await Promise.all([searchParams, getPlayer()]);
   const subject = triviaSubjects.safeParse(mode);
   const playing = mode === "campuran" || subject.success;
   let questions: ReturnType<typeof questionListSchema.safeParse> | undefined;
+  let savedQuestions: string[] | undefined;
+  let progressError = false;
 
   if (playing) {
     const request = createPublicClient().rpc("list_general_trivia");
@@ -41,6 +44,11 @@ export default async function TriviaPage({ searchParams }: {
     questions = questionListSchema.safeParse(data);
     if (!questions.success) {
       console.error("[trivia] list general questions", error?.code ?? "invalid data");
+    } else if (player && questions.data.length) {
+      const result = await player.client.from("trivia_completions").select("question_id")
+        .in("question_id", questions.data.map(({ id }) => id));
+      savedQuestions = result.data?.map(({ question_id }) => question_id) ?? [];
+      progressError = result.error !== null;
     }
   }
 
@@ -58,6 +66,12 @@ export default async function TriviaPage({ searchParams }: {
         {subject.success ? id.field[subject.data] : playing ? copy.mixed : copy.title}
       </h1>
       {!subject.success && <p className="mt-3 text-lg">{playing ? copy.intro : copy.pickMode}</p>}
+      {!playing && (
+        <Link href="/profil" className="mt-2 inline-flex min-h-touch items-center font-bold underline">
+          {player ? id.playerAccount.title : id.playerAccount.save}
+        </Link>
+      )}
+      {progressError && <p role="alert" className="mt-3">{id.playerAccount.loadFailed}</p>}
       {!questions ? (
         <ul className="mt-7 grid gap-3 sm:grid-cols-2">
           <li><Link href="/trivia?mode=campuran" className={`${modeLink} bg-discovery-yellow`}>{copy.mixed}</Link></li>
@@ -71,7 +85,11 @@ export default async function TriviaPage({ searchParams }: {
           ))}
         </ul>
       ) : questions.success && questions.data.length > 0 ? (
-        <TriviaPlayer key={subject.success ? subject.data : "campuran"} questions={questions.data} />
+        <TriviaPlayer
+          key={`${subject.success ? subject.data : "campuran"}-${player ? "account" : "guest"}`}
+          questions={questions.data}
+          savedQuestions={savedQuestions}
+        />
       ) : (
         <p className="mt-8 rounded-2xl border-2 border-web-gray bg-lab-mist p-5">
           {questions.success ? id.triviaPlay.empty : id.triviaPlay.loadError}

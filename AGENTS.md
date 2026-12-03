@@ -65,7 +65,7 @@ Violating any rule in this section is a bug, not a style preference.
 
 ### 4.2 Auth and roles
 
-- Kids use **anonymous Supabase sign-in**. Never require an account to view content or play trivia. An optional email link-upgrade may be offered later — never required.
+- Kids can opt in to **Supabase sign-in with an assigned username and password**. Never require an account to view content or play trivia. Signup collects no real email.
 - **The admin role lives in `app_metadata`, never `user_metadata`.** `user_metadata` is user-editable; checking it is a self-serve admin button.
 - **Never add an `is_admin` column to `profiles`.** That table is user-readable.
 - Enforce admin access in **three places**: middleware (redirect — UX only), every Server Action (the real boundary), and RLS policies (the backstop).
@@ -175,7 +175,7 @@ Field colours are fixed. Use them via Tailwind theme tokens, never as inline hex
 
 The first playable release uses one general pool shared across Physics, Chemistry, and Biology. The authoring form supports both general and experiment-linked questions through nullable `trivia_questions.experiment_id`.
 
-Scores, points, cosmetics, and public play for experiment-linked questions are deferred. Ask before adding any of them. Use the field colours in §4.8.
+Admins set XP and points per trivia question. The first correct answer verified while signed in earns those amounts. Imported guest progress remains complete without earning rewards. Ask before adding spending, cosmetics, scores, or public play for experiment-linked questions. Use the field colours in §4.8.
 
 ---
 

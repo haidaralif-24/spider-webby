@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { requireEnv } from "@/lib/env";
+import { playerCookieName } from "@/lib/supabase/player-session";
 
 /**
  * The request-scoped Supabase client, authenticated as whoever is signed in.
@@ -15,13 +16,14 @@ import { requireEnv } from "@/lib/env";
  * expected and swallowed, because `middleware.ts` refreshes the session on every
  * request instead.
  */
-export async function createClient() {
+export async function createClient(scope: "admin" | "player" = "admin") {
   const cookieStore = await cookies();
 
   return createServerClient(
     requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
     requireEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
     {
+      cookieOptions: scope === "player" ? { name: playerCookieName, secure: process.env.NODE_ENV === "production" } : undefined,
       cookies: {
         getAll() {
           return cookieStore.getAll();

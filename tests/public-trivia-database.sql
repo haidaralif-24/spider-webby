@@ -56,8 +56,8 @@ declare
   payload jsonb := '{"prompt":"Subject change","explanation":"Feedback","level":2,"options":[{"label":"Yes","is_correct":true},{"label":"No","is_correct":false}]}'::jsonb;
 begin
   select saved.id, saved.updated_at into strict question_id, revision
-    from public.save_trivia(payload || '{"status":"draft","field_slug":"fisika"}') saved;
-  assert (select q.field_slug = 'fisika' from public.trivia_questions q where q.id = question_id);
+    from public.save_trivia(payload || '{"status":"draft","field_slug":"fisika","xp_reward":20,"points_reward":3}') saved;
+  assert (select q.field_slug = 'fisika' and q.xp_reward = 20 and q.points_reward = 3 from public.trivia_questions q where q.id = question_id);
   assert not exists (select from public.list_general_trivia() q where q.id = question_id);
 
   payload := payload || jsonb_build_object('id', question_id, 'status', 'published');
@@ -69,6 +69,7 @@ begin
     from public.save_trivia(payload || jsonb_build_object('expected_updated_at', revision, 'field_slug', 'kimia')) saved;
   assert not exists (select from public.list_general_trivia() q where q.id = question_id and q.field_slug = 'fisika');
   assert exists (select from public.list_general_trivia() q where q.id = question_id and q.field_slug = 'kimia');
+  assert (select q.xp_reward = 20 and q.points_reward = 3 from public.trivia_questions q where q.id = question_id);
 
   perform public.save_trivia(payload || jsonb_build_object(
     'expected_updated_at', revision, 'field_slug', 'kimia',

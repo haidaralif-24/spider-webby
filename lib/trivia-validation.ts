@@ -5,6 +5,7 @@ const copy = id.admin.triviaValidation;
 const invalid = { error: id.admin.formInvalid };
 
 export const triviaLevels = [1, 2, 3] as const;
+export const maxTriviaReward = 1_000_000;
 export const triviaSubjects = z.enum(["fisika", "kimia", "biologi"] satisfies (keyof typeof id.field)[]);
 export const triviaLimits = { prompt: 250, explanation: 1000, label: 120, options: 8 } as const;
 
@@ -19,6 +20,8 @@ export const triviaSchema = z.object({
   prompt: z.string(invalid).trim().max(triviaLimits.prompt, copy.maxLength),
   explanation: z.string(invalid).trim().max(triviaLimits.explanation, copy.maxLength),
   level: z.literal(triviaLevels, invalid),
+  xp_reward: z.number(invalid).int(invalid).min(0, invalid).max(maxTriviaReward, invalid).optional(),
+  points_reward: z.number(invalid).int(invalid).min(0, invalid).max(maxTriviaReward, invalid).optional(),
   status: z.enum(["draft", "published"], invalid),
   options: z.array(z.object({
     label: z.string(invalid).trim().max(triviaLimits.label, copy.maxLength),

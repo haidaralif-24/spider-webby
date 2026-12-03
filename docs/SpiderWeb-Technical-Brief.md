@@ -53,15 +53,15 @@
 | 1 | **Primary language** | **Indonesian** | Route with a `[locale]` segment from day one. Indonesian serves at the root; English is added later as content work, not a refactor. See §3.1. |
 | 2 | **Authoring** | **Custom admin-only dashboard** | Built in Next.js inside the same app — not a third-party CMS. Forms with explicit fields, signed Cloudinary upload, draft → preview → publish. See §5.1. |
 | 3 | **Target devices** | **Mobile + desktop** | Mobile-first responsive. See §5.2. |
-| 4 | **Audience tone** | **Family friendly** | No ads, no third-party trackers, no user-generated content, no free-text display names, anonymous-first auth. See §5.3. |
+| 4 | **Audience tone** | **Family friendly** | No ads, no third-party trackers, no user-generated content, and no free-text display names. Accounts are optional. See §5.3. |
 | 5 | **Interactive experiments** | **Dropped — replaced by a simple flowchart** | Removes the tiered interactive registry, PhET embeds, canvas components, and all touch-interaction work. The flowchart is **derived from the steps**, so the author gains no new field to fill in. See §5.4. |
 | 6 | **Backend split** | **Supabase = auth + data. Cloudinary = image bytes only.** | Supabase holds the image **`public_id`**, not the URL. Cloudinary URLs are built at render time. See §3.2. |
 | 7 | **Upload surface** | **Admin only — there is no public upload path anywhere** | No upload UI for kids or parents, so no rate limiting, no abuse handling, no moderation queue, no per-user quota. Supabase Storage is therefore unused. See §3.2. |
 | 8 | Stack | Next.js + Supabase + Cloudinary | Confirmed and locked. |
-| 9 | **Audience age** | **Broad, focused on pre-high-school (roughly 6–14)** | Drives reading level, tone, and makes anonymous-first auth a **requirement** rather than a preference. See §5.9. |
+| 9 | **Audience age** | **Broad, focused on pre-high-school (roughly 6–14)** | Drives reading level, tone, and guest-first access without collecting personal details. See §5.9. |
 | 10 | **Analytics** | **None — deliberately** | No third-party analytics, no tracking. The platform is an admin-published experiment library, not a funnel. Accept that completion rates go unmeasured. |
 | 11 | **Field colours** *(provisional)* | **Physics = Curious Blue · Chemistry = Fun Purple · Biology = Science Green** | Default adopted on your delegation; reversible until tokens are locked in P0. Never use these as text colour on light backgrounds. See §5.10. |
-| 12 | Gamification | **Deferred** | General trivia launches without scores, points, or rewards. See §9. |
+| 12 | Gamification | **XP and points** | Admins set rewards per trivia question. Spending and decorations are future work. See §9. |
 
 **Trivia scope:** a shared general science pool for the first release. Experiment-linked play is deferred. See §9.
 
@@ -378,11 +378,11 @@ The reward loop is "change Webby's outfit." If cosmetics are PNGs you need an as
 
 This also makes the cosmetics shop trivially cheap — a new cosmetic is one file + one DB row. And since cosmetics are content, the non-technical author can add them through the same admin. Note that cosmetic SVGs go in the **repo**, not Cloudinary — they're UI art, not media (§3).
 
-### 5.7 Privacy — anonymous-first
+### 5.7 Privacy — guest-first accounts
 
 Don't collect names, emails, or birthdays at signup.
 
-**Recommended: anonymous-first auth.** Supabase supports anonymous sign-ins. The kid gets a real `auth.uid()`, progress and points persist immediately, and **zero PII is collected**. Later, if a parent wants to move progress between devices, offer an *optional* email-link upgrade that attaches credentials to the existing anonymous user. You keep the account system and skip the compliance headache — which matters more now that "family friendly" is a locked requirement.
+Players can play as guests. Optional accounts use a generated username and a password with Supabase Auth. A synthetic address under `spiderweb.invalid` is an internal Auth identifier. Signup collects no real email. Account creation has a server-side network rate limit, and Supabase Auth rate-limits password sign-in.
 
 ### 5.8 Performance
 
@@ -412,9 +412,7 @@ Confirmed: broad range, focused on kids below high school. That has concrete con
 - Field colours must never be the only signal (§5.10) — a kid who can't distinguish blue from purple still needs to find biology.
 - **Nothing time-pressured, no streaks, no "you lost" states.** This constrains the gamification design (§9) more than it constrains anything else.
 
-**Privacy — anonymous-first is now required, not preferred.**
-
-An explicitly under-13 audience sits squarely in COPPA territory in the US, and GDPR-K sets the digital-consent age at 13–16 depending on the country. Collecting *any* PII — even a first name — would mean parental-consent flows before launch. The anonymous-first design (§5.7) avoids that entirely. **Don't let anyone "just add a name field" later** — that single field is what converts a simple site into a compliance project.
+**Privacy — play starts as a guest.** Optional sign-in uses an assigned username and password. Signup collects no name, real email, or birthday. See §5.7.
 
 ### 5.10 Field colours — decision, and one accessibility rule
 
@@ -463,7 +461,7 @@ media             id, public_id, alt, width, height, format, bytes,
 The first playable release uses a shared pool of general science questions about physics, chemistry, and biology. The nullable experiment foreign key also supports future experiment-linked play.
 
 ```
-trivia_questions  id, level (1|2|3), prompt, explanation,
+trivia_questions  id, level (1|2|3), prompt, explanation, xp_reward, points_reward,
                   experiment_id   -- NULL = general pool; set = this post's own trivia
 trivia_options    id, question_id, order_index, label, is_correct
 ```
@@ -478,8 +476,8 @@ The authoring tables remain admin-only. Public play reads through an RPC that re
 ```
 profiles          id (=auth.uid), display_name, mascot_config jsonb,
                   points_balance int, created_at
-trivia_attempts   id, user_id, question_id, chosen_option_id, is_correct, answered_at
-points_ledger     id, user_id, delta, reason, ref_id, created_at
+trivia_completions user_id, question_id, verified_at, xp_awarded
+points_ledger     id, user_id, amount, reason, question_id, created_at
 cosmetics         id, slug, kind ('outfit'|'accessory'|'background'),
                   name, price, rarity, svg_layer_ref
 user_cosmetics    user_id, cosmetic_id, acquired_at, equipped
@@ -537,7 +535,7 @@ SEO: `/eksperimen/[slug]` at the root level (flat, no field prefix) is better fo
 
 ## 9. Trivia scope and deferred features
 
-Kids open **COBA Trivia** from the home menu and play one shared pool in mixed or subject mode. The server checks each answer and returns an explanation. Practice progress is stored as completed question IDs in the browser. A first correct answer completes the question across modes, and players can clear their progress on that device. Play is available without sign-in, scores, points, cosmetics, or tracking.
+Kids open **COBA Trivia** from the home menu and play one shared pool in mixed or subject mode. The server checks each answer and returns an explanation. A first correct answer completes the question across modes. Guests can save and clear practice progress in their browser. Players can sign in on another device with their assigned username and password. Imported guest completions count toward progress. The first correct answer verified while signed in awards the question's XP and points once. Every 100 XP adds one account level. Points are for future Webby decorations. See [the optional account plan](../Optional-Account.md) for rollout details.
 
 Experiment-linked questions remain available to authors. Their player experience and any reward system can be decided in a future release. The field colours in §5.10 apply across the site.
 
