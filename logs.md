@@ -3,6 +3,7 @@
 ## 2026-12-04 — Experiment navigation
 
 - Experiment detail pages show **Beranda** and **Trivia** in the navbar.
+- Opening an experiment card and using its back link slide in opposite directions in the subject’s colour. Both links respect reduced motion.
 
 ## 2026-12-03 — Username sign-in and rewards
 

@@ -52,6 +52,8 @@ export default async function ExperimentPage({ params }: PageProps) {
     <article className="mx-auto w-full max-w-5xl px-4 pb-20 pt-8 sm:px-6">
       <Link
         href={`/${experiment.field_slug}`}
+        data-page-wipe="backward"
+        data-page-wipe-tint={theme.tint}
         className="btn-playful inline-flex min-h-touch items-center gap-2 rounded-full border-[3px] border-deep-charcoal bg-cloud-white px-4 py-2 text-sm font-bold text-deep-charcoal"
       >
         <svg

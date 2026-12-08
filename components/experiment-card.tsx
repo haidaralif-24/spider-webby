@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FieldIcon } from "@/components/field-icon";
 import { MediaImage } from "@/components/media-image";
 import type { ExperimentCardData } from "@/lib/content";
+import { FIELD_THEME } from "@/lib/field-theme";
 import id from "@/messages/id.json";
 
 /**
@@ -37,6 +38,8 @@ export function ExperimentCard({
     <li className={`bounce-in ${delay}`}>
       <Link
         href={`/eksperimen/${experiment.slug}`}
+        data-page-wipe="forward"
+        data-page-wipe-tint={FIELD_THEME[experiment.field_slug].tint}
         /* `overflow-hidden` so the cover image is clipped by the card's rounded
          * border rather than poking out of it. */
         className={`btn-playful flex h-full flex-col overflow-hidden rounded-3xl border-[3px] border-deep-charcoal ${fill}`}
