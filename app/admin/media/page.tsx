@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AdminBar } from "@/components/admin/admin-bar";
 import { UploadForm } from "@/components/admin/upload-form";
 import { MediaImage } from "@/components/media-image";
@@ -82,6 +83,9 @@ export default async function AdminMediaPage() {
                   <p className="text-xs text-deep-charcoal/60">
                     {item.status}
                   </p>
+                  <Link href={`/admin/terjemahan/media/${item.id}`} className="inline-flex min-h-touch items-center font-bold underline">
+                    {id.translation.open}
+                  </Link>
                 </li>
               ))}
             </ul>

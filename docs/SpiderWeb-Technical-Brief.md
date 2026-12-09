@@ -86,15 +86,9 @@ Indonesian is primary, so:
 
 - **Routing.** Use `next-intl` with a `[locale]` segment. Serve Indonesian at the root (`/`, `/kimia`, `/eksperimen/...`) and English at `/en/...`. Cleanest SEO for an Indonesian-primary product, and the English site doesn't exist until you want it.
 - **UI strings** live in message catalogs (`id.json`, `en.json`) — never hardcoded in components. This is the cheap part if you do it now.
-- **Content** lives in the database and needs its own translation strategy. Since the admin is custom, the cheapest future-proof move is a `translations jsonb` column on each content table, keyed by locale — populated with only an `id` key at MVP:
-
-  ```jsonc
-  // experiments.translations
-  { "id": { "title": "Slime Ajaib", "hook": "..." } }
-  ```
-
-  Slightly more verbose than plain columns today, but adding English becomes a data change instead of a schema migration across six tables.
-- **Pragmatic call:** ship MVP **Indonesian-only**, but with the `[locale]` routing and message catalogs already wired. Adding English then costs translation time and zero engineering. Retrofitting i18n after launch costs a refactor of every route and component.
+- **Indonesian content** is authoritative in the existing authoring tables. The experiment and trivia editors can replace child rows when saving. English drafts therefore belong to a stable experiment, question, or media ID in `english_translations`. Ordered field keys map the English text back to materials, steps, concepts, safety guidance, quiz options, and shared alt text.
+- **English authoring** runs on demand in the admin. Configure `AI_TRANSLATION_ENDPOINT` with the full HTTPS chat-completions URL, `AI_TRANSLATION_API_KEY` with the bearer credential, and `AI_TRANSLATION_MODEL` with the provider's model identifier. These are server-only deployment settings. Apply `20261209120000_english_translations.sql` before opening the translation editor.
+- **Review and publication** are separate. Generation saves an editable English draft. Approval records the reviewed version. Source fingerprints and revision checks prevent stale edits. A future public English reader must require a published source, a current fingerprint, and an approved English version. English routes and the English UI catalog are a separate release.
 
 ### 3.2 Media pipeline: Cloudinary ↔ Supabase
 

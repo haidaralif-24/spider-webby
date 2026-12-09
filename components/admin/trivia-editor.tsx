@@ -423,6 +423,15 @@ export function TriviaEditor({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={busy} className="min-h-touch rounded-xl border-2 border-deep-charcoal px-3 font-bold"
+            onClick={async () => {
+              await queue.current?.flushDraft();
+              if (!currentRecord.current.id || latest.current !== persisted.current) {
+                window.alert(id.translation.saveFirst);
+                return;
+              }
+              router.push(`/admin/terjemahan/trivia/${currentRecord.current.id}`);
+            }}>{id.translation.open}</button>
           {record.status === "draft" ? (
             <button type="button" className={button} disabled={busy} onClick={() => manualSave("draft")}>
               {common.saveDraft}

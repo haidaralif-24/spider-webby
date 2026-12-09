@@ -488,6 +488,15 @@ export function ExperimentForm({
             {busy ? id.admin.saving : saved ? id.admin.saved : ""}
           </span>
 
+          <button type="button" disabled={busy} className="min-h-touch rounded-xl border-2 border-deep-charcoal px-3 font-bold"
+            onClick={async () => {
+              await queue.current?.flushDraft();
+              if (!idRef.current || valuesRef.current !== savedValues.current) {
+                window.alert(id.translation.saveFirst);
+                return;
+              }
+              router.push(`/admin/terjemahan/experiment/${idRef.current}`);
+            }}>{id.translation.open}</button>
           <span className="ml-auto flex flex-wrap gap-2">
             <button
               type="button"
