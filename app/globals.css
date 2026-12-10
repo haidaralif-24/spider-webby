@@ -618,128 +618,124 @@
     transition-duration: 140ms;
   }
 
-  /* ---- Field cards --------------------------------------------------
-   * The cards are native `<details>`, which is what gives tap-to-open,
-   * keyboard support and correct screen-reader semantics with zero JS
-   * (AGENTS.md §4.5). A hover-only panel would be unopenable on a phone and a
-   * checkbox hack would announce as a checkbox — both worse.
-   *
-   * The interaction is the BounceCards one, done in CSS: the cards rest at a
-   * slight fan (each sets its own `--tilt`), and focusing one straightens it,
-   * lifts it and pushes its siblings back along their own axis. `:has()` is
-   * what makes "react to a sibling's hover" possible with no JS and no
-   * wrapper element — supported in every current browser.
-   *
-   * The shadow is declared here rather than as a `shadow-*` utility because
-   * Tailwind's utilities layer outranks the components layer and would win the
-   * `:hover` box-shadow. */
-  .field-card {
+  .field-gallery {
+    --tile-width: min(29%, 270px);
+    --stride: 108%;
     position: relative;
-    transform: rotate(var(--tilt, 0deg));
-    box-shadow: 4px 4px 0 0 var(--color-deep-charcoal);
-    /* Slow on purpose: the fan-out moves three cards at once and the accordion
-     * below it moves the rest of the page, so the eye needs the extra time. */
-    transition:
-      transform 400ms var(--ease-glide),
-      box-shadow 400ms var(--ease-glide),
-      opacity 280ms var(--ease-soft);
+    overflow: clip;
+    touch-action: pan-y pinch-zoom;
+    user-select: none;
+    height: clamp(230px, 27vw, 290px);
+    margin-top: .5rem;
   }
-
-  /* ---- Accordion height ---------------------------------------------
-   * `<details>` has no built-in open/close transition, so expanding a card used
-   * to push every section below it down in a single frame.
-   *
-   * Two attempts before this one, both of which animated in Chrome and snapped
-   * in Safari:
-   *   1. `block-size: 0 -> auto` on `::details-content`. Needs
-   *      `interpolate-size: allow-keywords`, which is Chrome-only and still
-   *      flagged experimental by MDN.
-   *   2. `grid-template-rows: 0fr -> 1fr`. Widely documented as the portable
-   *      answer, and it is not.
-   *
-   * So this stops looking for a clever modern technique and uses `max-height`,
-   * which every browser has animated since before any of this existed. There is
-   * no support question to get wrong.
-   *
-   * The cost is honest: `max-height` cannot be sized to the content, so the
-   * transition is faster than its duration suggests — the panel reaches its real
-   * height at roughly 70% of the 460ms and then holds. `--ease-glide` eases out
-   * into that, and the body's own fade runs the whole time, so the tail is not
-   * dead air. 16rem is the ceiling: the longest intro at the narrowest card
-   * measures about 180px, so there is room without wasting the curve.
-   *
-   * `<details>` also hides its content the instant `[open]` goes away, which is
-   * why the close used to snap too. `content-visibility: visible` takes that job
-   * away from the browser and gives it to `.field-panel`, which can animate it.
-   * `visibility: hidden` is what keeps a collapsed panel out of the
-   * accessibility tree and out of the tab order — the reason this is not just
-   * `max-height: 0`. */
-  .field-card::details-content {
-    content-visibility: visible;
-  }
-
-  .field-panel {
-    max-height: 0;
+  .gallery-tile {
+    --slot: 0;
+    position: absolute;
+    left: 50%;
+    top: 47%;
+    width: var(--tile-width);
+    border: 3px solid var(--color-deep-charcoal);
+    border-radius: 1.5rem;
     overflow: hidden;
-    visibility: hidden;
-    transition:
-      max-height 460ms var(--ease-glide),
-      visibility 0s linear 460ms;
+    box-shadow: 0 5px 0 var(--color-deep-charcoal);
+    transform: translate(calc(-50% + var(--slot) * var(--stride)), calc(-50% + var(--drop, 0px))) rotate(calc(var(--slot) * 7deg)) scale(var(--tile-scale, .94));
+    transition: transform 360ms var(--ease-soft);
+    background-image: radial-gradient(color-mix(in srgb, var(--color-cloud-white) 48%, transparent) 1px, transparent 1.5px);
+    background-size: 13px 13px;
   }
-
-  .field-panel-body {
-    opacity: 0;
-    transform: translateY(-8px);
-    transition:
-      opacity 300ms var(--ease-soft),
-      transform 460ms var(--ease-glide);
+  .gallery-tile[data-slot="-1"] { --slot: -1; --drop: 20px; }
+  .gallery-tile[data-slot="1"] { --slot: 1; --drop: 20px; }
+  .gallery-tile[data-slot="0"] {
+    --tile-scale: 1.04;
+    z-index: 1;
+    box-shadow: 0 0 0 4px var(--color-discovery-yellow), 0 0 0 6px var(--color-deep-charcoal), 0 11px 0 var(--color-deep-charcoal);
   }
-
-  .field-card[open] .field-panel {
-    max-height: 16rem;
-    visibility: visible;
-    transition:
-      max-height 460ms var(--ease-glide),
-      visibility 0s;
+  .gallery-tile[aria-current] .gallery-caption::after {
+    content: "";
+    margin-inline-start: auto;
+    width: 1.25rem;
+    height: 1.25rem;
+    background: var(--color-deep-charcoal);
+    clip-path: polygon(50% 0, 63% 36%, 100% 50%, 63% 64%, 50% 100%, 37% 64%, 0 50%, 37% 36%);
   }
-
-  .field-card[open] .field-panel-body {
-    opacity: 1;
-    transform: translateY(0);
+  .gallery-tile:focus-visible { outline: 3px solid var(--color-deep-charcoal); outline-offset: 3px; }
+  .gallery-caption {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .5rem .8rem;
+    border-top: 1px solid var(--color-deep-charcoal);
+    background: var(--color-cloud-white);
+    font-size: 1.125rem;
+    font-weight: 800;
   }
-
-  /* Hover opens the card too, but only where there is a cursor to hover with.
-   * Scoped inside the media query rather than cancelled outside it: a touch
-   * device can latch `:hover` after a tap, and a cancellation rule would then
-   * close a card the reader had just opened by tapping it. */
-  @media (hover: hover) {
-    .field-card:hover .field-panel {
-      max-height: 16rem;
-      visibility: visible;
-      transition:
-        max-height 460ms var(--ease-glide),
-        visibility 0s;
+  .gallery-scene { display: block; width: 100%; height: auto; }
+  .gallery-preview {
+    margin: auto;
+    width: min(90vw, 32rem);
+    max-height: 88dvh;
+    overflow: auto;
+    border: 3px solid var(--color-deep-charcoal);
+    border-radius: 1.5rem;
+    background: var(--color-cloud-white);
+    color: var(--color-deep-charcoal);
+  }
+  .gallery-preview::backdrop { background: color-mix(in srgb, var(--color-deep-charcoal) 64%, transparent); }
+  .gallery-art { border-bottom: 3px solid var(--color-deep-charcoal); }
+  .gallery-art svg { max-height: 35dvh; }
+  .scene-cube { opacity: 0; }
+  @media (max-width: 639px) {
+    .field-gallery {
+      --tile-width: min(64%, 245px);
+      height: clamp(190px, 55vw, 243px);
     }
-
-    .field-card:hover .field-panel-body {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    /* The focused card straightens and steps forward. */
-    .field-card:hover {
-      z-index: 10;
-      transform: rotate(0deg) translateY(-8px) scale(1.02);
-      box-shadow: 8px 8px 0 0 var(--color-deep-charcoal);
-    }
-
-    /* Everything else leans out along its own tilt and steps back. */
-    .field-list:has(.field-card:hover) .field-card:not(:hover) {
-      transform: rotate(calc(var(--tilt, 0deg) * 1.6)) translateY(5px)
-        scale(0.97);
-      opacity: 0.88;
-    }
+    .gallery-tile { top: 50%; }
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .field-gallery[data-animate] .gallery-tile[aria-current] .gallery-caption::after {
+      animation: gallery-spark 550ms var(--ease-soft);
+    }
+    .field-gallery[data-animate] .scene-torch { animation: torch-nears 2.4s ease-in-out infinite alternate; }
+    .field-gallery[data-animate] .scene-beam { transform-origin: 182px 78px; animation: beam-reaches 2.4s ease-in-out infinite alternate; }
+    .field-gallery[data-animate] .scene-shadow { transform-origin: 190px 78px; animation: shadow-grows 2.4s ease-in-out infinite alternate; }
+    .field-gallery[data-animate] .scene-grain { animation: sugar-drifts 2.1s ease-in-out infinite alternate; }
+    .field-gallery[data-animate] .scene-grain:nth-of-type(even) { animation-direction: alternate-reverse; }
+    .field-gallery[data-animate] .scene-shoot { transform-origin: 119px 93px; animation: sprout-sways 2.8s ease-in-out infinite alternate; }
+    .gallery-preview[open] {
+      transition: transform 260ms var(--ease-soft), opacity 260ms var(--ease-soft);
+    }
+    @starting-style {
+      .gallery-preview[open] { transform: scale(.76); opacity: .4; }
+    }
+    .gallery-preview[open]::backdrop { transition: opacity 340ms var(--ease-glide); }
+    .gallery-preview[data-closing] {
+      transform: translateY(10px) scale(.89);
+      opacity: 0;
+      transition-duration: 340ms;
+      transition-timing-function: var(--ease-glide);
+    }
+    .gallery-preview[data-closing]::backdrop { opacity: 0; }
+    .gallery-preview[open] .scene-torch { animation: torch-nears 1.6s var(--ease-soft) both; }
+    .gallery-preview[open] .scene-shadow { transform-origin: 190px 78px; animation: shadow-grows 1.6s var(--ease-soft) both; }
+    .gallery-preview[open] .scene-cube { transform-origin: 121px 90px; animation: sugar-dissolves 1.6s ease-in both; }
+    .gallery-preview[open] .scene-grain { transform-origin: 121px 90px; animation: sugar-spreads 1.6s ease-out both; }
+    .gallery-preview[open] .scene-root { stroke-dasharray: 55; animation: root-grows .8s ease-out both; }
+    .gallery-preview[open] .scene-shoot { transform-origin: 119px 93px; animation: shoot-grows 1.2s .55s var(--ease-soft) both; }
+  }
+  @keyframes gallery-spark {
+    from { transform: rotate(-60deg) scale(.3); }
+    65% { transform: rotate(12deg) scale(1.22); }
+    to { transform: none; }
+  }
+  @keyframes beam-reaches { from { transform: scaleX(1.18); } to { transform: scaleX(1); } }
+  @keyframes sugar-drifts { from { transform: translate(-2px, 3px); } to { transform: translate(3px, -4px); } }
+  @keyframes sprout-sways { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+  @keyframes torch-nears { from { transform: translateX(-20px); } }
+  @keyframes shadow-grows { from { transform: scaleY(.55); } }
+  @keyframes sugar-dissolves { 0%, 20% { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.15); } }
+  @keyframes sugar-spreads { 0%, 20% { opacity: 0; transform: scale(.1); } to { opacity: 1; transform: scale(1); } }
+  @keyframes root-grows { from { stroke-dashoffset: 55; } to { stroke-dashoffset: 0; } }
+  @keyframes shoot-grows { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 
   /* ---- Webby reacts to the cursor ----------------------------------
    * Scoped to `.webby-stage` so the mascot component stays self-contained:

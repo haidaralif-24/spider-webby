@@ -1,153 +1,130 @@
+"use client";
+
 import Link from "next/link";
-import id from "@/messages/id.json";
-import { FieldIcon, type FieldSlug } from "@/components/field-icon";
+import { useEffect, useRef, useState } from "react";
+import { FieldIcon } from "@/components/field-icon";
+import { FieldScene } from "@/components/field-scene";
 import { FIELD_THEME } from "@/lib/field-theme";
+import id from "@/messages/id.json";
 
-/**
- * The three-field chooser.
- *
- * Each card is a native `<details>`: tap to open, tap to close, keyboard and
- * screen-reader support for free, and zero client JS — which a hover-only panel
- * or a checkbox hack could not deliver on a phone (AGENTS.md §4.5, §4.9). Hover
- * opens it too, as a progressive enhancement; see `.field-card` in globals.css.
- *
- * This is the ONLY place the three fields are listed. They used to appear here
- * and again as chips in the hero, which made the page read as though it had
- * been pasted twice.
- */
-
-const FIELDS: readonly {
-  slug: FieldSlug;
-  label: string;
-  intro: string;
-  fill: string;
-  /**
-   * Resting tilt of the fan, read by `.field-card` in globals.css. Flat on a
-   * phone: stacked cards have no row to fan, and a 3deg tilt there just made
-   * the left edges ragged. Kept small on desktop too — a large tilt inflates
-   * the cards' bounding boxes, so the row measured 82px/66px/82px tall with
-   * the outer tops 8px higher than the middle, which reads as misalignment
-   * rather than as play.
-   *
-   * Written out, not interpolated — Tailwind scans for complete class names.
-   */
-  tilt: string;
-  /** Stagger for the bounce entrance. Same rule. */
-  delay: string;
-}[] = [
-  {
-    slug: "fisika",
-    label: id.field.fisika,
-    intro: id.fieldIntro.fisika,
-    fill: "bg-field-fisika",
-    tilt: "[--tilt:0deg] sm:[--tilt:-1.5deg]",
-    delay: "[--reveal-delay:200ms]",
-  },
-  {
-    slug: "kimia",
-    label: id.field.kimia,
-    intro: id.fieldIntro.kimia,
-    fill: "bg-field-kimia",
-    tilt: "[--tilt:0deg] sm:[--tilt:0deg]",
-    delay: "[--reveal-delay:270ms]",
-  },
-  {
-    slug: "biologi",
-    label: id.field.biologi,
-    intro: id.fieldIntro.biologi,
-    fill: "bg-field-biologi",
-    tilt: "[--tilt:0deg] sm:[--tilt:1.5deg]",
-    delay: "[--reveal-delay:340ms]",
-  },
-];
+const fields = ["fisika", "kimia", "biologi"] as const;
+const control = "btn-playful inline-flex min-h-touch min-w-touch items-center justify-center rounded-full border-2 border-deep-charcoal bg-cloud-white px-3 font-bold";
 
 export function FieldChooser() {
+  const [center, setCenter] = useState(1);
+  const [preview, setPreview] = useState<(typeof fields)[number] | null>(null);
+  const gallery = useRef<HTMLDivElement>(null);
+  const [paused, setPaused] = useState(false);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!gallery.current) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.25 });
+    observer.observe(gallery.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeTimer = useRef<number | null>(null);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => () => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+  }, []);
+
+  function returnToGallery() {
+    if (closeTimer.current !== null) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      dialog.current?.close();
+      return;
+    }
+    setClosing(true);
+    closeTimer.current = window.setTimeout(() => dialog.current?.close(), 340);
+  }
+
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false);
+
+  function browse(direction: number) {
+    setCenter(previous => (previous + direction + fields.length) % fields.length);
+  }
+
   return (
-    <section
-      id="bidang"
-      aria-labelledby="bidang-heading"
-      className="mx-auto w-full max-w-5xl scroll-mt-24 px-4 pb-16 pt-14 sm:px-6"
-    >
-      <h2
-        id="bidang-heading"
-        className="reveal heading-box rounded-2xl border-[3px] border-deep-charcoal bg-discovery-yellow px-4 py-2 font-display text-2xl font-bold text-deep-charcoal [--reveal-delay:60ms] sm:text-3xl"
-      >
-        {id.home.fieldsHeading}
-      </h2>
-      <p className="copy-lift reveal mt-4 max-w-md text-base text-deep-charcoal/75 [--reveal-delay:120ms]">
-        {id.home.fieldsSubtitle}
-      </p>
-
-      <ul className="field-list mt-7 grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
-        {FIELDS.map((field) => (
-          <li key={field.slug} className={`bounce-in ${field.delay}`}>
-            <details
-              className={`field-card ${field.fill} ${field.tilt} group rounded-3xl border-[3px] border-deep-charcoal`}
-            >
-              {/* `list-none` plus the webkit pseudo removes the native
-               * disclosure triangle — we draw our own so it can rotate, sit in
-               * a badge, and match the brand. */}
-              <summary className="flex min-h-touch cursor-pointer list-none items-center gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
-                {/* Icon silhouette alongside the colour, never instead of it —
-                 * blue and purple are the pair colour vision deficiency
-                 * confuses most (AGENTS.md §4.9). */}
-                <FieldIcon
-                  field={field.slug}
-                  className="h-8 w-8 shrink-0 text-deep-charcoal"
-                />
-                <span className="flex-1 font-display text-2xl font-extrabold text-deep-charcoal">
-                  {field.label}
-                </span>
-                {/* The chevron sits in a bordered circle so it reads as a
-                 * control rather than as decoration. A bare chevron was the
-                 * only signal that the card opened at all. */}
-                <span
-                  aria-hidden="true"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[3px] border-deep-charcoal bg-cloud-white/70 transition-transform duration-200 group-open:rotate-180"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="h-4 w-4 fill-none stroke-deep-charcoal"
-                    strokeWidth={3}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M6 9l6 6 6-6" />
-                  </svg>
-                </span>
-              </summary>
-
-              {/* Three nested elements, each with one job:
-               *   .field-panel      — the grid whose row height animates
-               *   .field-panel-clip — lets that row shrink below its content
-               *   .field-panel-body — the surface that fades in behind it
-               * See the accordion block in globals.css for why the height is
-               * animated with `grid-template-rows` rather than `block-size`. */}
-              <div className="field-panel">
-                <div className="field-panel-clip px-3 pb-3">
-                  {/* The explanation sits on Cloud White rather than directly
-                   * on the field colour. Charcoal on Curious Blue and Science
-                   * Green clears 4.5:1, but on Fun Purple it lands at 4.06:1 —
-                   * under the body-text floor, so it gets its own surface
-                   * (§4.9). */}
-                  <div className="field-panel-body rounded-2xl border-[3px] border-deep-charcoal bg-cloud-white p-4">
-                    <p className="text-base text-deep-charcoal">{field.intro}</p>
-                    <Link
-                      href={`/${field.slug}`}
-                      data-page-wipe="forward"
-                      data-page-wipe-mode="iris"
-                      data-page-wipe-tint={FIELD_THEME[field.slug].tint}
-                      className="btn-playful mt-4 inline-flex min-h-touch items-center justify-center rounded-2xl border-[3px] border-deep-charcoal bg-science-green px-5 py-2 text-base font-bold text-deep-charcoal"
-                    >
-                      {id.home.fieldsCta}
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            </details>
-          </li>
+    <section id="bidang" aria-labelledby="bidang-heading" className="mx-auto w-full max-w-6xl scroll-mt-32 px-4 pb-10 pt-6 sm:px-6 sm:py-10">
+      <h2 id="bidang-heading" className="text-center font-[family-name:ui-rounded,system-ui,sans-serif] text-3xl font-extrabold sm:text-4xl">{id.home.fieldsHeading}</h2>
+      <div ref={gallery} className="field-gallery" data-animate={visible && !preview && !paused ? "" : undefined} onPointerDown={event => {
+        dragged.current = false;
+        start.current = { x: event.clientX, y: event.clientY };
+      }} onPointerCancel={() => { start.current = null; }} onPointerUp={event => {
+        if (!start.current) return;
+        const dx = event.clientX - start.current.x;
+        const dy = event.clientY - start.current.y;
+        start.current = null;
+        if (Math.abs(dx) > 32 && Math.abs(dx) > Math.abs(dy)) {
+          dragged.current = true;
+          browse(dx < 0 ? 1 : -1);
+        }
+      }}>
+        {fields.map((field, index) => (
+          <a key={field} href={`/${field}`} draggable={false} data-page-wipe="off"
+            aria-current={index === center ? "true" : undefined}
+            data-slot={(index - center + 4) % 3 - 1} aria-haspopup="dialog"
+            className={`gallery-tile ${FIELD_THEME[field].fill}`}
+            onFocus={event => { if (event.currentTarget.matches(":focus-visible")) setCenter(index); }}
+            onClick={event => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              if (event.detail && dragged.current) return;
+              setCenter(index);
+              if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+              closeTimer.current = null;
+              setClosing(false);
+              setPreview(field);
+              event.currentTarget.focus({ preventScroll: true });
+              dialog.current?.showModal();
+            }}>
+            <FieldScene field={field} />
+            <span className="gallery-caption"><FieldIcon field={field} className="size-6" />{id.field[field]}</span>
+          </a>
         ))}
-      </ul>
+      </div>
+      <div className="mx-auto mt-1 flex w-fit flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl bg-cloud-white px-3 py-2 sm:gap-x-4">
+        <button type="button" className={control} aria-label={id.home.previousField} onClick={() => browse(-1)}>←</button>
+        <span aria-live="polite" className="min-w-16 text-center font-bold">{id.field[fields[center]]}</span>
+        <button type="button" className={control} aria-label={id.home.nextField} onClick={() => browse(1)}>→</button>
+        <button type="button" className="min-h-touch px-1 text-sm font-bold underline underline-offset-4 motion-reduce:hidden" onClick={() => setPaused(value => !value)}>
+          {paused ? id.home.playScenes : id.home.pauseScenes}
+        </button>
+      </div>
+      <dialog ref={dialog} aria-labelledby="gallery-title" className="gallery-preview"
+        data-closing={closing ? "" : undefined}
+        onKeyDown={event => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            returnToGallery();
+          }
+        }}
+        onCancel={event => { event.preventDefault(); returnToGallery(); }}
+        onClose={() => {
+          if (dialog.current?.open) return;
+          if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+          closeTimer.current = null;
+          setClosing(false);
+          setPreview(null);
+        }}>
+        {preview && <>
+          <div className={`gallery-art ${FIELD_THEME[preview].fill}`}><FieldScene field={preview} /></div>
+          <div className="p-5 sm:p-7">
+            <h3 id="gallery-title" className="font-display text-3xl font-extrabold">{id.field[preview]}</h3>
+            <p className="my-4">{id.fieldIntro[preview]}</p>
+            <div className="flex flex-wrap gap-3">
+              <button autoFocus type="button" className={control} onClick={returnToGallery}>{id.common.back}</button>
+              <Link href={`/${preview}`} data-page-wipe="forward" data-page-wipe-mode="iris" data-page-wipe-tint={FIELD_THEME[preview].tint}
+                onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) dialog.current?.close(); }}
+                className="btn-playful inline-flex min-h-touch items-center rounded-full border-2 border-deep-charcoal bg-science-green px-5 font-bold">{id.home.fieldsCta}</Link>
+            </div>
+          </div>
+        </>}
+      </dialog>
     </section>
   );
 }

@@ -13,7 +13,9 @@ export default function HomePage() {
   return (
     <>
       <HeroSection />
-      <FieldChooser />
+      <div className="bg-lab-mist">
+        <FieldChooser />
+      </div>
     </>
   );
 }

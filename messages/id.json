@@ -65,15 +65,23 @@
       "title": "Sains Itu",
       "titleAccent": "Petualangan!",
       "subtitle": "Pilih satu bidang. Lalu coba eksperimennya.",
-      "ctaPrimary": "Mulai Jelajah",
-      "ctaTrivia": "COBA Trivia",
+      "ctaPrimary": "Pilih bidang",
+      "ctaTrivia": "Coba Trivia",
       "ctaSecondary": "Kenalan dengan Webby",
       "mascotGreeting": "Halo! Aku Webby.",
       "mascotAlt": "Webby, laba-laba ungu berkacamata pelindung, memegang tabung reaksi berisi cairan hijau."
     },
-    "fieldsHeading": "Pilih Bidang",
-    "fieldsSubtitle": "Ada tiga bidang. Buka salah satu untuk melihat isinya.",
-    "fieldsCta": "Lihat halaman"
+    "fieldsHeading": "Pilih bidang",
+    "fieldsCta": "Lihat halaman",
+    "pauseScenes": "Jeda animasi",
+    "playScenes": "Putar animasi",
+    "previousField": "Bidang sebelumnya",
+    "nextField": "Bidang berikutnya",
+    "scenes": {
+      "fisika": "Saat senter mendekat, bayangan benda di dinding membesar.",
+      "kimia": "Gula larut dan menyebar di dalam air.",
+      "biologi": "Akar tumbuh dari kacang hijau. Lalu muncul batang dan daun."
+    }
   },
   "admin": {
     "backToDashboard": "Kembali ke dasbor",
